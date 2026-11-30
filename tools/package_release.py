@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "dev.ryuya.appbatterytools"
 NAME = "AppBatteryTools"
 CERTIFICATE = (ROOT / "signing-certificate.sha256").read_text().strip()
+MIN_SDK = "36"
 TARGET_SDK = "37"
 TOOLS = Path(os.environ.get("ANDROID_HOME", Path.home() / "Library/Android/sdk")) / "build-tools/37.0.0"
 
@@ -25,6 +26,7 @@ def run(*args, capture=False):
 def validate(apk):
     badging = run(TOOLS / "aapt2", "dump", "badging", apk, capture=True).stdout
     if (f"name='{PACKAGE}'" not in badging or
+            f"minSdkVersion:'{MIN_SDK}'" not in badging or
             f"targetSdkVersion:'{TARGET_SDK}'" not in badging or
             "application-debuggable" in badging):
         raise ValueError("Wrong package, SDK, or debuggable APK")
