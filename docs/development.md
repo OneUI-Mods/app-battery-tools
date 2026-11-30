@@ -1,6 +1,6 @@
 # 開発
 
-Android側はKotlin、compile/target SDK 37、min SDK 36、libxposed API 102です。`app/src/main`に実機試験用Activityや起動代行サービスを追加しません。
+Android側はKotlin、compile/target SDK 37、min SDK 35、libxposed API 102です。`app/src/main`に実機試験用Activityや起動代行サービスを追加しません。
 
 Windowsにリンク、BLEのWi-Fi制限、EQ、ECOVACSの追加設計は[追加対象の設計](additional-hooks.md)を参照してください。対象別の状態と内部キャッシュを持ち、設定やキャッシュを他アプリのデータ領域へ受け渡しません。
 

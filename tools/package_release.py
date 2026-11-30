@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "dev.ryuya.appbatterytools"
 NAME = "AppBatteryTools"
 CERTIFICATE = (ROOT / "signing-certificate.sha256").read_text().strip()
-MIN_SDK = "36"
+MIN_SDK = "35"
 TARGET_SDK = "37"
 TOOLS = Path(os.environ.get("ANDROID_HOME", Path.home() / "Library/Android/sdk")) / "build-tools/37.0.0"
 

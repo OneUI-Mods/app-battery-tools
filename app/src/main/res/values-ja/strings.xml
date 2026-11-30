@@ -15,7 +15,7 @@
   <string name="legal_open">ライセンスを表示</string>
   <string name="back">戻る</string>
   <string name="version">バージョン %1$s</string>
-  <string name="support">Android 16 / 17 · libxposed API 102
+  <string name="support">Android 15〜17 · libxposed API 102
 対象ごとに経路を照合できた場合だけ適用します。</string>
   <string name="state_ready">解析完了</string>
   <string name="state_preparing">解析を準備中・少し待って更新してください</string>

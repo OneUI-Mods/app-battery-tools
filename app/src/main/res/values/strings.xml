@@ -15,7 +15,7 @@
   <string name="legal_open">View license</string>
   <string name="back">Back</string>
   <string name="version">Version %1$s</string>
-  <string name="support">Android 16 / 17 · libxposed API 102. Each target is applied only after its contracts are verified.</string>
+  <string name="support">Android 15–17 · libxposed API 102. Each target is applied only after its contracts are verified.</string>
   <string name="state_ready">Analysis complete</string>
   <string name="state_preparing">Preparing analysis; refresh shortly</string>
   <string name="state_active">Hook loaded</string>
