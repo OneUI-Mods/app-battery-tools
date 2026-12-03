@@ -4,18 +4,18 @@ plugins {
 }
 
 android {
-    namespace = "dev.ryuya.appbatterytools"
+    namespace = "net.ryuya_dev.appbatterytools"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
     buildToolsVersion = "37.0.0"
     defaultConfig {
-        applicationId = "dev.ryuya.appbatterytools"
+        applicationId = "net.ryuya_dev.appbatterytools"
         minSdk = 35
         targetSdk = 37
-        versionCode = 29
-        versionName = "0.6.8"
-        testInstrumentationRunner = "dev.ryuya.appbatterytools.DiscoveryInstrumentation"
+        versionCode = 30
+        versionName = "0.6.9"
+        testInstrumentationRunner = "net.ryuya_dev.appbatterytools.DiscoveryInstrumentation"
     }
     buildFeatures { buildConfig = true }
     buildTypes {

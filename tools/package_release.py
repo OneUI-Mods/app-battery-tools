@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = "dev.ryuya.appbatterytools"
+PACKAGE = "net.ryuya_dev.appbatterytools"
 NAME = "AppBatteryTools"
 CERTIFICATE = (ROOT / "signing-certificate.sha256").read_text().strip()
 MIN_SDK = "35"

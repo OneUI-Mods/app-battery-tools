@@ -15,7 +15,7 @@
 
 調査時の実機操作は統計読み取りとAPK取得に限定した。その後、ユーザーの操作枠の許可を受けて署名済みrelease 0.4.0（code 10）をインストールし、端末内APKのSHA-256一致を確認した。LANDropとContinuity ServiceをVectorスコープへ追加し、この2対象のプロセスだけを再読み込みした。Continuity Serviceのマニフェストに定義されたcom.samsung.android.ceも対象に含む。Bluetoothプロセスや無線全体は再起動していない。
 
-新規2対象ともdiscovery=ready・hostState=active・エラーなしを確認した。MIME種別取得による通常のApplication初期化だけで確認し、Activityや機器制御は操作していない。どちらも初回探索は1回で、キャッシュはモジュール自身の/data/user/0/dev.ryuya.appbatterytools/files/dexkit内に保存されていた。処理後のスレッド一覧で解析ワーカーが終了していることを確認した。
+新規2対象ともdiscovery=ready・hostState=active・エラーなしを確認した。MIME種別取得による通常のApplication初期化だけで確認し、Activityや機器制御は操作していない。どちらも初回探索は1回で、キャッシュはモジュール自身の/data/user/0/net.ryuya_dev.appbatterytools/files/dexkit内に保存されていた。処理後のスレッド一覧で解析ワーカーが終了していることを確認した。
 
 boot ID、system_server、SystemUI、ホームのPID、SELinux、前面アプリはすべて維持された。OS・SystemUI・ホームの再起動、音声再生、認証・他アプリ設定の変更はしていない。
 
