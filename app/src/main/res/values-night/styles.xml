@@ -14,6 +14,13 @@
     <item name="colorOnSurfaceVariant">#BFC9C1</item>
     <item name="colorOutline">#89938B</item>
     <item name="colorOutlineVariant">#414942</item>
+    <item name="android:colorBackground">#101512</item>
+    <item name="colorSurfaceVariant">#414942</item>
+    <item name="colorSurfaceContainerLowest">#0B0F0C</item>
+    <item name="colorSurfaceContainerLow">#181D1A</item>
+    <item name="colorSurfaceContainer">#1C211E</item>
+    <item name="colorSurfaceContainerHigh">#262B28</item>
+    <item name="colorSurfaceContainerHighest">#313632</item>
     <item name="android:windowLightStatusBar">?attr/isLightTheme</item>
   </style>
 </resources>

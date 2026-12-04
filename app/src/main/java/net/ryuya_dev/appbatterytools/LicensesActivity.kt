@@ -11,6 +11,8 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import net.ryuya_dev.appbatterytools.Ui.dp
+import net.ryuya_dev.appbatterytools.Ui.sidePadding
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -49,14 +51,29 @@ class LicensesActivity : AppCompatActivity() {
     private fun catalog() {
         detailed = false
         val root = page(getString(R.string.legal_title))
-        val field = TextInputLayout(this).apply { setHint(R.string.legal_search) }
+        val side = sidePadding()
+        val field =
+            TextInputLayout(this).apply {
+                setHint(R.string.legal_search)
+                boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+                val r = dp(16).toFloat()
+                setBoxCornerRadii(r, r, r, r)
+            }
         val search = TextInputEditText(field.context).apply { isSingleLine = true }
         field.addView(search)
-        root.addView(field)
+        root.addView(
+            field,
+            LinearLayout.LayoutParams(-1, -2).apply {
+                marginStart = side
+                marginEnd = side
+                topMargin = dp(4)
+                bottomMargin = dp(8)
+            },
+        )
         val body =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(24, 16, 24, 16)
+                setPadding(side, dp(8), side, dp(32))
             }
         root.addView(
             NestedScrollView(this).apply { addView(body) },
@@ -64,8 +81,9 @@ class LicensesActivity : AppCompatActivity() {
         )
         fun filter(query: String) {
             body.removeAllViews()
+            var group: LinearLayout? = null
             for (library in libraries) if (library.toString().contains(query, ignoreCase = true)) {
-                val card = Ui.card(body)
+                val card = group?.also { Ui.divider(it) } ?: Ui.card(body).also { group = it }
                 card.addView(Ui.text(this, library.getString("title"), true))
                 card.addView(
                     Ui.text(
@@ -74,10 +92,17 @@ class LicensesActivity : AppCompatActivity() {
                     ),
                 )
                 card.addView(
-                    MaterialButton(this).apply {
-                        setText(R.string.legal_open)
-                        setOnClickListener { detail(library) }
-                    },
+                    MaterialButton(
+                            this,
+                            null,
+                            com.google.android.material.R.attr.materialButtonOutlinedStyle,
+                        )
+                        .apply {
+                            setText(R.string.legal_open)
+                            minHeight = dp(48)
+                            setOnClickListener { detail(library) }
+                        },
+                    LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) },
                 )
             }
         }
@@ -107,7 +132,7 @@ class LicensesActivity : AppCompatActivity() {
         val body =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(24, 16, 24, 16)
+                setPadding(sidePadding(), dp(12), sidePadding(), dp(32))
             }
         val license = assets.open(library.getString("asset")).bufferedReader().use { it.readText() }
         val notice =

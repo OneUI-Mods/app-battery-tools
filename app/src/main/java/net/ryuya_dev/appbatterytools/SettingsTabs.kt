@@ -33,8 +33,15 @@ constructor(
         this.saved = saved
         tabs = TabLayout(context)
         tabs.setId(R.id.settings_tabs)
-        tabs.setTabMode(TabLayout.MODE_AUTO)
+        tabs.setTabMode(TabLayout.MODE_FIXED)
+        tabs.setTabGravity(TabLayout.GRAVITY_FILL)
         tabs.setTabIndicatorFullWidth(false)
+        tabs.setBackgroundColor(
+            com.google.android.material.color.MaterialColors.getColor(
+                tabs,
+                com.google.android.material.R.attr.colorSurface,
+            ),
+        )
         root.addView(tabs, android.widget.LinearLayout.LayoutParams(-1, -2))
         content = FrameLayout(context)
         root.addView(content, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
@@ -57,8 +64,13 @@ constructor(
         scroll.setFillViewport(true)
         val body = LinearLayout(context)
         body.setOrientation(LinearLayout.VERTICAL)
-        val padding = Math.round(20 * context.getResources().getDisplayMetrics().density)
-        body.setPadding(padding, padding, padding, padding)
+        val density = context.getResources().getDisplayMetrics().density
+        val side =
+            Math.round(
+                max(16, (context.getResources().getConfiguration().screenWidthDp - 640) / 2) *
+                    density,
+            )
+        body.setPadding(side, Math.round(16 * density), side, Math.round(32 * density))
         scroll.addView(body)
         pages.add(scroll)
         val restoreY = if (saved == null) 0 else saved.getInt("page_scroll_" + index, 0)

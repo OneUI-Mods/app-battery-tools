@@ -8,6 +8,7 @@ import android.os.Looper
 import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textview.MaterialTextView
 
@@ -28,21 +29,44 @@ class MainActivity : AppCompatActivity() {
         val root = Ui.root(this, getString(R.string.app_name))
         tabs = SettingsTabs(this, root, savedInstanceState)
         val apps = tabs.page(R.string.tab_apps)
-        val master = Ui.card(apps)
-        switch(master, "enabled", R.string.enable_module)
-        master.addView(Ui.text(this, getString(R.string.setup)))
+        // Hero: the master switch is the focal point of the screen.
+        val master = Ui.card(apps, hero = true)
+        switch(master, "enabled", R.string.enable_module, hero = true)
+        master.addView(
+            Ui.text(this, getString(R.string.setup)).apply {
+                setTextColor(
+                    MaterialColors.getColor(
+                        this,
+                        com.google.android.material.R.attr.colorOnPrimaryContainer,
+                    ),
+                )
+            },
+        )
+        // Each target: app name as section label, grouped rows below.
         for (target in Targets.all) {
+            Ui.section(apps, targetTitle(target))
             val card = Ui.card(apps)
-            card.addView(Ui.text(this, targetTitle(target), true))
-            target.options.forEach { switch(card, it.key, it.label) }
+            target.options.forEachIndexed { i, option ->
+                if (i > 0) Ui.divider(card)
+                switch(card, option.key, option.label)
+            }
             card.addView(Ui.text(this, getString(target.detail)))
         }
-        apps.addView(Ui.text(this, getString(R.string.restart_hint)))
+        apps.addView(footnote(getString(R.string.restart_hint)))
 
         val diagnostics = tabs.page(R.string.tab_status)
+        // Refresh sits at the top of the page where the eye lands first.
+        diagnostics.addView(
+            MaterialButton(this).apply {
+                setText(R.string.refresh)
+                minHeight = (52 * resources.displayMetrics.density).toInt()
+                setOnClickListener { refresh() }
+            },
+            LinearLayout.LayoutParams(-1, -2),
+        )
         for (target in Targets.all) {
+            Ui.section(diagnostics, targetTitle(target))
             val panel = Ui.card(diagnostics)
-            panel.addView(Ui.text(this, targetTitle(target), true))
             val view =
                 Ui.text(this, "").apply {
                     setTextIsSelectable(true)
@@ -50,26 +74,26 @@ class MainActivity : AppCompatActivity() {
                         this,
                         com.google.android.material.R.style.TextAppearance_Material3_BodyMedium,
                     )
+                    setTextColor(
+                        MaterialColors.getColor(
+                            this,
+                            com.google.android.material.R.attr.colorOnSurface,
+                        ),
+                    )
+                    setLineSpacing(4 * resources.displayMetrics.density, 1f)
                 }
             statuses[target.packageName] = view
             panel.addView(view)
         }
-        diagnostics.addView(
-            MaterialButton(this).apply {
-                setText(R.string.refresh)
-                minHeight = (48 * resources.displayMetrics.density).toInt()
-                setOnClickListener { refresh() }
-            },
-            LinearLayout.LayoutParams(-1, -2),
-        )
-        diagnostics.addView(Ui.text(this, getString(R.string.discovery_detail)))
+        diagnostics.addView(footnote(getString(R.string.discovery_detail)))
 
         val about = tabs.page(R.string.tab_about)
+        Ui.section(about, getString(R.string.tab_about), first = true)
         val startup = Ui.card(about)
         startup.addView(
             MaterialSwitch(this).apply {
                 setText(R.string.start_on_boot)
-                minHeight = (56 * resources.displayMetrics.density).toInt()
+                Ui.styleSwitch(this)
                 isChecked = BootSettings.enabled(this@MainActivity)
                 setOnCheckedChangeListener { _, checked ->
                     BootSettings.setEnabled(this@MainActivity, checked)
@@ -77,10 +101,13 @@ class MainActivity : AppCompatActivity() {
             },
         )
         startup.addView(Ui.text(this, getString(R.string.start_on_boot_detail)))
+        Ui.section(about, getString(R.string.app_name))
         val info = Ui.card(about)
-        info.addView(Ui.text(this, getString(R.string.app_name), true))
-        info.addView(Ui.text(this, getString(R.string.version, BuildConfig.VERSION_NAME)))
+        info.addView(
+            Ui.text(this, getString(R.string.version, BuildConfig.VERSION_NAME), true),
+        )
         info.addView(Ui.text(this, getString(R.string.support)))
+        Ui.divider(info)
         info.addView(
             MaterialButton(
                     this,
@@ -109,11 +136,27 @@ class MainActivity : AppCompatActivity() {
             else -> target.name
         }
 
-    private fun switch(parent: LinearLayout, key: String, label: Int) {
+    private fun footnote(value: String) =
+        Ui.text(this, value).apply {
+            androidx.core.widget.TextViewCompat.setTextAppearance(
+                this,
+                com.google.android.material.R.style.TextAppearance_Material3_BodySmall,
+            )
+            setTextColor(
+                MaterialColors.getColor(
+                    this,
+                    com.google.android.material.R.attr.colorOnSurfaceVariant,
+                ),
+            )
+            val d = resources.displayMetrics.density
+            setPadding((8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt(), 0)
+        }
+
+    private fun switch(parent: LinearLayout, key: String, label: Int, hero: Boolean = false) {
         parent.addView(
             MaterialSwitch(this).apply {
                 setText(label)
-                minHeight = (48 * resources.displayMetrics.density).toInt()
+                Ui.styleSwitch(this, hero)
                 isChecked = settings.getBoolean(key, true)
                 setOnCheckedChangeListener { _, checked ->
                     settings.edit().putBoolean(key, checked).apply()
