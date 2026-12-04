@@ -43,7 +43,7 @@ class LicensesActivity : AppCompatActivity() {
         (root.getChildAt(0) as MaterialToolbar).apply {
             setNavigationIcon(androidx.appcompat.R.drawable.abc_ic_ab_back_material)
             setNavigationContentDescription(R.string.back)
-            setNavigationOnClickListener { finish() }
+            setNavigationOnClickListener { if (detailed) catalog() else finish() }
         }
         return root
     }
