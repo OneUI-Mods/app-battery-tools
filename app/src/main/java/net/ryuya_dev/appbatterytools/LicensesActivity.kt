@@ -55,6 +55,7 @@ class LicensesActivity : AppCompatActivity() {
         val field =
             TextInputLayout(this).apply {
                 setHint(R.string.legal_search)
+                endIconMode = TextInputLayout.END_ICON_CLEAR_TEXT
                 boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
                 val r = dp(16).toFloat()
                 setBoxCornerRadii(r, r, r, r)
@@ -73,7 +74,7 @@ class LicensesActivity : AppCompatActivity() {
         val body =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(side, dp(8), side, dp(32))
+                setPadding(side, dp(12), side, dp(32))
             }
         root.addView(
             NestedScrollView(this).apply { addView(body) },
