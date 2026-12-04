@@ -89,7 +89,8 @@ class LicensesActivity : AppCompatActivity() {
                 card.addView(
                     Ui.text(
                         this,
-                        library.optString("version") + " · " + library.getString("license"),
+                        (if (library.optString("id") == "project") BuildConfig.VERSION_NAME
+                        else library.optString("version")) + " · " + library.getString("license"),
                     ),
                 )
                 card.addView(
