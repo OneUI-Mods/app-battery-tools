@@ -16,13 +16,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.util.Log
-import net.ryuya_dev.appbatterytools.startup.FirstUnlockGate
 import io.github.libxposed.api.XposedInterface.HookHandle
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface.HotReloadedParam
 import io.github.libxposed.api.XposedModuleInterface.HotReloadingParam
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
 import java.util.IdentityHashMap
+import net.ryuya_dev.appbatterytools.startup.FirstUnlockGate
 
 /** Only the area service owns cleanup. Original request parameters and results pass through. */
 class HookEntry : XposedModule() {

@@ -43,15 +43,24 @@ class MainActivity : AppCompatActivity() {
         for (target in Targets.all) {
             val panel = Ui.card(diagnostics)
             panel.addView(Ui.text(this, targetTitle(target), true))
-            val view = Ui.text(this, "").apply { setTextIsSelectable(true) }
+            val view =
+                Ui.text(this, "").apply {
+                    setTextIsSelectable(true)
+                    androidx.core.widget.TextViewCompat.setTextAppearance(
+                        this,
+                        com.google.android.material.R.style.TextAppearance_Material3_BodyMedium,
+                    )
+                }
             statuses[target.packageName] = view
             panel.addView(view)
         }
         diagnostics.addView(
             MaterialButton(this).apply {
                 setText(R.string.refresh)
+                minHeight = (48 * resources.displayMetrics.density).toInt()
                 setOnClickListener { refresh() }
             },
+            LinearLayout.LayoutParams(-1, -2),
         )
         diagnostics.addView(Ui.text(this, getString(R.string.discovery_detail)))
 
@@ -73,12 +82,19 @@ class MainActivity : AppCompatActivity() {
         info.addView(Ui.text(this, getString(R.string.version, BuildConfig.VERSION_NAME)))
         info.addView(Ui.text(this, getString(R.string.support)))
         info.addView(
-            MaterialButton(this).apply {
-                setText(R.string.legal_title)
-                setOnClickListener {
-                    startActivity(Intent(this@MainActivity, LicensesActivity::class.java))
-                }
-            },
+            MaterialButton(
+                    this,
+                    null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle,
+                )
+                .apply {
+                    setText(R.string.legal_title)
+                    minHeight = (48 * resources.displayMetrics.density).toInt()
+                    setOnClickListener {
+                        startActivity(Intent(this@MainActivity, LicensesActivity::class.java))
+                    }
+                },
+            LinearLayout.LayoutParams(-1, -2),
         )
         tabs.restore()
         refresh()
@@ -97,6 +113,7 @@ class MainActivity : AppCompatActivity() {
         parent.addView(
             MaterialSwitch(this).apply {
                 setText(label)
+                minHeight = (48 * resources.displayMetrics.density).toInt()
                 isChecked = settings.getBoolean(key, true)
                 setOnCheckedChangeListener { _, checked ->
                     settings.edit().putBoolean(key, checked).apply()
