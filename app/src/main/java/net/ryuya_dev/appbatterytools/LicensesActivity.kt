@@ -19,7 +19,7 @@ import org.json.JSONObject
 
 /** Searchable library cards open a separate license page instead of one giant text dump. */
 class LicensesActivity : AppCompatActivity() {
-    private var selectedAsset: String? = null
+    private var selectedLibraryId: String? = null
     private val detailBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = catalog()
     }
@@ -34,8 +34,8 @@ class LicensesActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         licenseQuery = savedInstanceState?.getString("licenseQuery").orEmpty()
         onBackPressedDispatcher.addCallback(this, detailBack)
-        val savedAsset = savedInstanceState?.getString("selectedLicenseAsset")
-        val library = savedAsset?.let { asset -> libraries.firstOrNull { it.getString("asset") == asset } }
+        val savedId = savedInstanceState?.getString("selectedLicenseId")
+        val library = savedId?.let { id -> libraries.firstOrNull { it.getString("id") == id } }
         if (library == null) catalog() else detail(library)
     }
 
@@ -44,13 +44,13 @@ class LicensesActivity : AppCompatActivity() {
         (root.getChildAt(0) as MaterialToolbar).apply {
             setNavigationIcon(androidx.appcompat.R.drawable.abc_ic_ab_back_material)
             setNavigationContentDescription(R.string.back)
-            setNavigationOnClickListener { if (selectedAsset != null) catalog() else finish() }
+            setNavigationOnClickListener { if (selectedLibraryId != null) catalog() else finish() }
         }
         return root
     }
 
     private fun catalog() {
-        selectedAsset = null
+        selectedLibraryId = null
         detailBack.isEnabled = false
         val root = page(getString(R.string.legal_title))
         val side = sidePadding()
@@ -171,12 +171,12 @@ class LicensesActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("licenseQuery", licenseQuery)
-        outState.putString("selectedLicenseAsset", selectedAsset)
+        outState.putString("selectedLicenseId", selectedLibraryId)
         super.onSaveInstanceState(outState)
     }
 
     private fun detail(library: JSONObject) {
-        selectedAsset = library.getString("asset")
+        selectedLibraryId = library.getString("id")
         detailBack.isEnabled = true
         val root = page(library.getString("title"))
         (root.getChildAt(0) as MaterialToolbar).setNavigationOnClickListener { catalog() }
@@ -198,6 +198,9 @@ class LicensesActivity : AppCompatActivity() {
                 setLineSpacing(dp(4).toFloat(), 1f)
             },
         )
-        root.addView(NestedScrollView(this).apply { addView(body) })
+        root.addView(NestedScrollView(this).apply {
+            id = R.id.license_document_scroll
+            addView(body)
+        })
     }
 }
