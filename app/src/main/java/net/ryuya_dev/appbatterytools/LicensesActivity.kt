@@ -20,9 +20,10 @@ import org.json.JSONObject
 /** Searchable library cards open a separate license page instead of one giant text dump. */
 class LicensesActivity : AppCompatActivity() {
     private var selectedLibraryId: String? = null
-    private val detailBack = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = catalog()
-    }
+    private val detailBack =
+        object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() = catalog()
+        }
     private var licenseQuery = ""
     private val libraries by lazy {
         val list =
@@ -198,9 +199,11 @@ class LicensesActivity : AppCompatActivity() {
                 setLineSpacing(dp(4).toFloat(), 1f)
             },
         )
-        root.addView(NestedScrollView(this).apply {
-            id = R.id.license_document_scroll
-            addView(body)
-        })
+        root.addView(
+            NestedScrollView(this).apply {
+                id = R.id.license_document_scroll
+                addView(body)
+            },
+        )
     }
 }
