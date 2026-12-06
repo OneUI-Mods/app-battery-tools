@@ -62,6 +62,9 @@ internal class ExtraHooks(
                         MemoryCacheCapHooks(module, context, report, ::changed)
                             .installIsland(config)
                     }
+                    if (config.getBoolean("island_gpu_trim")) {
+                        IslandGraphicsTrimHooks(module, report, ::changed).install()
+                    }
                     report("active", null, null)
                     return
                 }
@@ -91,6 +94,11 @@ internal class ExtraHooks(
                 Targets.SMARTTHINGS,
                 Targets.TAPO,
                 Targets.SIMEJI -> CleanupHooks(module, context, report, ::changed).install(config)
+                else -> {
+                    if (target.rule == BackgroundGraphicsTrimPolicy.RULE) {
+                        BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
+                    }
+                }
             }
             report("active", null, null)
         } catch (failure: Throwable) {

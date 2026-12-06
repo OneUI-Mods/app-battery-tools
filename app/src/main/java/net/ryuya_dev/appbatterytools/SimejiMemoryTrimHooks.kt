@@ -1,6 +1,5 @@
 package net.ryuya_dev.appbatterytools
 
-import android.content.ComponentCallbacks2
 import android.content.Context
 import android.inputmethodservice.InputMethodService
 import android.os.Bundle
@@ -11,14 +10,9 @@ import java.lang.reflect.Method
 import org.luckypray.dexkit.wrap.DexMethod
 
 /**
- * Simejiのキーボードが一定時間非表示のままになったときだけ、 GPUキャッシュとキーボード描画バッファ・画像キャッシュを解放するフック。
+ * Simejiのキーボードが一定時間非表示のままになったときだけ、 CPUグリフキャッシュ・GPUキャッシュ・キーボード描画バッファ・未使用画像キャッシュを解放するフック。
  * 定期タイマーや常駐サービスは追加せず、非表示ごとに1回だけ遅延実行する。
  */
-@android.annotation.SuppressLint(
-    "BlockedPrivateApi",
-    "DiscouragedPrivateApi",
-    "SoonBlockedPrivateApi",
-)
 internal class SimejiMemoryTrimHooks(
     private val module: BatteryHookSession,
     private val context: Context,
@@ -28,36 +22,16 @@ internal class SimejiMemoryTrimHooks(
     private val main = Handler(Looper.getMainLooper())
     private val handles = mutableListOf<HookHandle>()
     private var visible = false
-
-    private val wmgGetInstance: Method? = runCatching {
-        Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance")
-    }
-        .getOrNull()
-
-    private val wmgTrimMemory: Method? = runCatching {
-        Class.forName("android.view.WindowManagerGlobal")
-            .getMethod("trimMemory", Int::class.javaPrimitiveType)
-    }
-        .getOrNull()
-
-    private val trimMemory: Method =
-        Class.forName("android.graphics.HardwareRenderer")
-            .getDeclaredMethod("trimMemory", Int::class.javaPrimitiveType)
-            .apply { isAccessible = true }
+    private var retired = false
 
     private var singletonMethod: Method? = null
     private var trimBackgroundMethod: Method? = null
 
     private val trimTask = Runnable {
-        if (visible) return@Runnable
+        if (retired || visible || PlatformGraphicsTrim.hasVisibleWindow()) return@Runnable
         try {
-            // 可視ウィンドウ保護のあるWindowManagerGlobal経路を優先し、非表示中のGPUキャッシュを解放する
-            val wmg = runCatching { wmgGetInstance?.invoke(null) }.getOrNull()
-            if (wmg != null && wmgTrimMemory != null) {
-                wmgTrimMemory.invoke(wmg, ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
-            } else {
-                trimMemory.invoke(null, ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
-            }
+            // 可視ウィンドウ保護のある標準経路でCPUグリフキャッシュとGPUテクスチャを解放する
+            PlatformGraphicsTrim.trimCompleteIfHidden()
             // Simeji自身のレベル40相当トリムを呼び、描画バッファと未使用画像キャッシュを解放する
             val singleton = singletonMethod?.invoke(null)
             if (singleton != null) {
@@ -99,12 +73,20 @@ internal class SimejiMemoryTrimHooks(
                 main.post {
                     visible = false
                     main.removeCallbacks(trimTask)
-                    main.postDelayed(trimTask, TRIM_DELAY_MS)
+                    if (!retired) main.postDelayed(trimTask, TRIM_DELAY_MS)
                 }
                 result
             }
+        // ホットリロード時点で既にキーボード非表示なら初回1回だけ遅延解放を予約する
+        main.post {
+            if (!retired && !visible && !PlatformGraphicsTrim.hasVisibleWindow()) {
+                main.removeCallbacks(trimTask)
+                main.postDelayed(trimTask, TRIM_DELAY_MS)
+            }
+        }
         module.beforeRetirement { true }
         module.onRetire {
+            retired = true
             main.removeCallbacks(trimTask)
             handles.forEach { runCatching { it.unhook() } }
         }

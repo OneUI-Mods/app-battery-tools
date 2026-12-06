@@ -35,6 +35,12 @@ object Targets {
     const val WALLPAPER = "jp.kamesan.android.multiple_picture_wallpaper_2"
     const val ISLAND = "com.pryshedko.mtisland"
     const val KWGT = "org.kustom.widget"
+    const val LINE = "jp.naver.line.android"
+    const val INSTAGRAM = "com.instagram.android"
+    const val TWITTER = "com.twitter.android"
+    const val YOUTUBE_MORPHE = "app.morphe.android.youtube"
+    const val YOUTUBE = "com.google.android.youtube"
+    const val RAINCORD = "dev.raincord.app"
     const val GALAXY_STORE = "com.sec.android.app.samsungapps"
     const val STORE_BANNER = "store_banner"
     val all =
@@ -150,6 +156,7 @@ object Targets {
                 listOf(
                     Option("island_previews", R.string.island_previews),
                     Option("island_image_cache", R.string.island_image_cache),
+                    Option("island_gpu_trim", R.string.island_gpu_trim),
                 ),
             ),
             Target(
@@ -159,6 +166,54 @@ object Targets {
                 "kwgt-memory-cache-cap-v1",
                 R.string.kwgt_detail,
                 listOf(Option("kwgt_cache_cap", R.string.kwgt_cache_cap)),
+            ),
+            Target(
+                LINE,
+                "LINE",
+                "",
+                BackgroundGraphicsTrimPolicy.RULE,
+                R.string.bg_gpu_trim_detail,
+                listOf(Option("line_bg_gpu_trim", R.string.bg_gpu_trim)),
+            ),
+            Target(
+                INSTAGRAM,
+                "Instagram",
+                "",
+                BackgroundGraphicsTrimPolicy.RULE,
+                R.string.bg_gpu_trim_detail,
+                listOf(Option("instagram_bg_gpu_trim", R.string.bg_gpu_trim)),
+            ),
+            Target(
+                TWITTER,
+                "X (Twitter)",
+                "",
+                BackgroundGraphicsTrimPolicy.RULE,
+                R.string.bg_gpu_trim_detail,
+                listOf(Option("twitter_bg_gpu_trim", R.string.bg_gpu_trim)),
+            ),
+            Target(
+                YOUTUBE_MORPHE,
+                "YouTube (Morphe)",
+                "",
+                BackgroundGraphicsTrimPolicy.RULE,
+                R.string.bg_gpu_trim_detail,
+                listOf(Option("youtube_morphe_bg_gpu_trim", R.string.bg_gpu_trim)),
+            ),
+            Target(
+                YOUTUBE,
+                "YouTube",
+                "",
+                BackgroundGraphicsTrimPolicy.RULE,
+                R.string.bg_gpu_trim_detail,
+                listOf(Option("youtube_bg_gpu_trim", R.string.bg_gpu_trim)),
+            ),
+            Target(
+                RAINCORD,
+                "Raincord",
+                "",
+                BackgroundGraphicsTrimPolicy.RULE,
+                R.string.bg_gpu_trim_detail,
+                listOf(Option("raincord_bg_gpu_trim", R.string.bg_gpu_trim)),
             ),
             Target(
                 WALLPAPER,

@@ -49,9 +49,16 @@ class ModuleProvider : ContentProvider() {
                         else it.signingCertificateHistory
                     }
                     .orEmpty()
-            check(
-                signers.any { GenerationStore.digestBytes(it.toByteArray()) == target.certificate },
-            )
+            if (target.certificate.isNotEmpty()) {
+                check(
+                    signers.any {
+                        GenerationStore.digestBytes(it.toByteArray()) == target.certificate
+                    },
+                )
+            } else {
+                // Android標準ライフサイクルのみを使うGPU解放対象に限り、公式版・署名差し替え版の双方に対応する。
+                check(target.rule == BackgroundGraphicsTrimPolicy.RULE && signers.isNotEmpty())
+            }
             val app = checkNotNull(info.applicationInfo)
             val platform =
                 if (target.packageName == Targets.SEAD) listOf(CameraWorkerDiscovery.FRAMEWORK)

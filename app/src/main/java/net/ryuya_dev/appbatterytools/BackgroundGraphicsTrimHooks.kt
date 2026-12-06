@@ -1,0 +1,279 @@
+package net.ryuya_dev.appbatterytools
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.Application
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import io.github.libxposed.api.XposedInterface.HookHandle
+import java.lang.reflect.Field
+import java.lang.reflect.Method
+import java.util.Collections
+import java.util.WeakHashMap
+
+/** 大容量RAM端末でバックグラウンドアプリが解放しないGPUテクスチャ・スクラッチバッファ・ グリフキャッシュを、非表示の待機状態に限って安全に回収するポリシー。 */
+internal object BackgroundGraphicsTrimPolicy {
+    const val RULE: String = "android-bg-gpu-trim-v1"
+    const val CONTRACT: String = "android-bg-gpu-trim"
+    const val IDLE_DELAY_MS: Long = 8_000L
+    const val INITIAL_DELAY_MS: Long = 4_000L
+
+    /** 表示中Activityも可視ウィンドウも無い場合のみトリム対象とする。 */
+    fun shouldTrim(startedActivities: Int, hasVisibleWindow: Boolean): Boolean =
+        startedActivities <= 0 && !hasVisibleWindow
+}
+
+/** Android標準のプラットフォームAPIを用いて、プロセス内の未使用GPUキャッシュを安全に解放するヘルパ。 */
+@SuppressLint(
+    "BlockedPrivateApi",
+    "DiscouragedPrivateApi",
+    "SoonBlockedPrivateApi",
+    "PrivateApi",
+)
+internal object PlatformGraphicsTrim {
+    private val hardwareRendererClass: Class<*>? = runCatching {
+        Class.forName("android.graphics.HardwareRenderer")
+    }
+        .getOrNull()
+
+    private val trimCachesMethod: Method? = runCatching {
+        hardwareRendererClass
+            ?.getDeclaredMethod("trimCaches", Int::class.javaPrimitiveType)
+            ?.apply { isAccessible = true }
+    }
+        .getOrNull()
+
+    private val cacheTrimAll: Int? = runCatching {
+        hardwareRendererClass
+            ?.getDeclaredField("CACHE_TRIM_ALL")
+            ?.apply { isAccessible = true }
+            ?.getInt(null)
+    }
+        .getOrNull()
+
+    private val trimMemoryMethod: Method? = runCatching {
+        hardwareRendererClass
+            ?.getDeclaredMethod("trimMemory", Int::class.javaPrimitiveType)
+            ?.apply { isAccessible = true }
+    }
+        .getOrNull()
+
+    private val windowManagerGlobalClass: Class<*>? = runCatching {
+        Class.forName("android.view.WindowManagerGlobal")
+    }
+        .getOrNull()
+
+    private val wmgGetInstance: Method? = runCatching {
+        windowManagerGlobalClass?.getMethod("getInstance")
+    }
+        .getOrNull()
+
+    private val wmgTrimMemory: Method? = runCatching {
+        windowManagerGlobalClass?.getMethod("trimMemory", Int::class.javaPrimitiveType)
+    }
+        .getOrNull()
+
+    private val wmgViewsField: Field? = runCatching {
+        windowManagerGlobalClass?.getDeclaredField("mViews")?.apply { isAccessible = true }
+    }
+        .getOrNull()
+
+    /** 現在プロセス内に1つでも可視ウィンドウが存在するかを安全に確認する。 */
+    fun hasVisibleWindow(): Boolean = runCatching {
+        val instance = wmgGetInstance?.invoke(null) ?: return false
+        val views = wmgViewsField?.get(instance) as? List<*> ?: return false
+        views.any { (it as? View)?.windowVisibility == View.VISIBLE }
+    }
+        .getOrDefault(false)
+
+    /** レンダリングコンテキストを維持したまま、解放可能なGPUスクラッチ／テクスチャ／グリフキャッシュを回収する。 */
+    fun trimCaches(): Boolean {
+        val method = trimCachesMethod ?: return false
+        val all = cacheTrimAll ?: return false
+        method.invoke(null, all)
+        return true
+    }
+
+    /** 可視ウィンドウ保護を持つWindowManagerGlobal経路を優先し、非表示プロセスの GPUコンテキストと描画キャッシュを解放する。 */
+    @Suppress("DEPRECATION")
+    fun trimCompleteIfHidden() {
+        runCatching { trimCaches() }
+        val wmg = runCatching { wmgGetInstance?.invoke(null) }.getOrNull()
+        if (wmg != null && wmgTrimMemory != null) {
+            wmgTrimMemory.invoke(wmg, ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+        } else {
+            trimMemoryMethod?.invoke(null, ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+        }
+    }
+}
+
+/**
+ * 重量サードパーティアプリが完全にバックグラウンドへ退避してから一定時間経過したとき、 未解放のGPUテクスチャ・グリフキャッシュ・非表示EGL/Vulkanコンテキストを解放するフック。
+ * 音声再生・PiP・通知・スクロール状態は維持し、定期ポーリングや常駐サービスは追加しない。
+ */
+internal class BackgroundGraphicsTrimHooks(
+    private val module: BatteryHookSession,
+    private val context: Context,
+    private val report: (String, Throwable?, Int?) -> Unit,
+    private val changed: () -> Unit,
+) {
+    private val main = Handler(Looper.getMainLooper())
+    private val started = Collections.newSetFromMap(WeakHashMap<Activity, Boolean>())
+    private var retired = false
+
+    private val trimTask = Runnable {
+        if (retired) return@Runnable
+        if (
+            !BackgroundGraphicsTrimPolicy.shouldTrim(
+                started.size,
+                PlatformGraphicsTrim.hasVisibleWindow(),
+            )
+        ) {
+            return@Runnable
+        }
+        try {
+            PlatformGraphicsTrim.trimCompleteIfHidden()
+            changed()
+        } catch (error: Exception) {
+            report("error", error, null)
+        } catch (error: LinkageError) {
+            report("error", error, null)
+        }
+    }
+
+    fun install() {
+        val app = context.applicationContext as? Application ?: return
+        val callbacks =
+            object : Application.ActivityLifecycleCallbacks {
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) =
+                    Unit
+
+                override fun onActivityStarted(activity: Activity) {
+                    started.add(activity)
+                    main.removeCallbacks(trimTask)
+                }
+
+                override fun onActivityResumed(activity: Activity) {
+                    started.add(activity)
+                    main.removeCallbacks(trimTask)
+                }
+
+                override fun onActivityPaused(activity: Activity) = Unit
+
+                override fun onActivityStopped(activity: Activity) {
+                    started.remove(activity)
+                    scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS)
+                }
+
+                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) =
+                    Unit
+
+                override fun onActivityDestroyed(activity: Activity) {
+                    started.remove(activity)
+                    scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS)
+                }
+            }
+
+        app.registerActivityLifecycleCallbacks(callbacks)
+        // ホットリロード時点で既にバックグラウンド待機中のプロセスも初回1回だけ回収対象とする。
+        main.post {
+            if (!retired && !PlatformGraphicsTrim.hasVisibleWindow() && started.isEmpty()) {
+                scheduleIfBackground(BackgroundGraphicsTrimPolicy.INITIAL_DELAY_MS)
+            }
+        }
+        module.beforeRetirement { true }
+        module.onRetire {
+            retired = true
+            main.removeCallbacks(trimTask)
+            runCatching { app.unregisterActivityLifecycleCallbacks(callbacks) }
+            started.clear()
+        }
+    }
+
+    private fun scheduleIfBackground(delayMs: Long) {
+        if (retired || started.isNotEmpty()) return
+        main.removeCallbacks(trimTask)
+        main.postDelayed(trimTask, delayMs)
+    }
+}
+
+/**
+ * Dynamic Island (mtisland) の常時表示ピルを維持したまま、通知展開・アニメーション後に
+ * 蓄積する解放可能なGPUスクラッチレンダーターゲット（数十MB）を遅延回収するフック。
+ */
+@SuppressLint("BlockedPrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi", "PrivateApi")
+internal class IslandGraphicsTrimHooks(
+    private val module: BatteryHookSession,
+    private val report: (String, Throwable?, Int?) -> Unit,
+    private val changed: () -> Unit,
+) {
+    private val main = Handler(Looper.getMainLooper())
+    private val handles = mutableListOf<HookHandle>()
+    private var retired = false
+
+    private val trimTask = Runnable {
+        if (retired) return@Runnable
+        try {
+            // 可視ピルの描画コンテキストは維持したまま、解放可能なスクラッチGPUテクスチャだけを回収する。
+            if (PlatformGraphicsTrim.trimCaches()) {
+                changed()
+            }
+        } catch (error: Exception) {
+            report("error", error, null)
+        } catch (error: LinkageError) {
+            report("error", error, null)
+        }
+    }
+
+    fun install() {
+        val wmgClass = Class.forName("android.view.WindowManagerGlobal")
+        val updateLayout =
+            wmgClass.getDeclaredMethod(
+                "updateViewLayout",
+                View::class.java,
+                ViewGroup.LayoutParams::class.java,
+            )
+        val removeView =
+            wmgClass.getDeclaredMethod(
+                "removeView",
+                View::class.java,
+                Boolean::class.javaPrimitiveType,
+            )
+        handles +=
+            module.hook(updateLayout).intercept { chain ->
+                val result = chain.proceed()
+                scheduleTrim(LAYOUT_IDLE_DELAY_MS)
+                result
+            }
+        handles +=
+            module.hook(removeView).intercept { chain ->
+                val result = chain.proceed()
+                scheduleTrim(LAYOUT_IDLE_DELAY_MS)
+                result
+            }
+        // ホットリロード／起動直後に既存のスクラッチ蓄積も1回回収する。
+        scheduleTrim(INITIAL_DELAY_MS)
+        module.beforeRetirement { true }
+        module.onRetire {
+            retired = true
+            main.removeCallbacks(trimTask)
+            handles.forEach { runCatching { it.unhook() } }
+        }
+    }
+
+    private fun scheduleTrim(delayMs: Long) {
+        if (retired) return
+        main.removeCallbacks(trimTask)
+        main.postDelayed(trimTask, delayMs)
+    }
+
+    private companion object {
+        const val LAYOUT_IDLE_DELAY_MS: Long = 5_000L
+        const val INITIAL_DELAY_MS: Long = 4_000L
+    }
+}

@@ -16,6 +16,9 @@ internal object ExtraDiscovery {
         if (packageName == Targets.GOVEE || packageName == Targets.SESAME)
             return mapOf("contract" to "android-ble-wifi")
         if (packageName == Targets.WALLPAPER) return mapOf("contract" to "android-wallpaper-trim")
+        if (Targets.find(packageName)?.rule == BackgroundGraphicsTrimPolicy.RULE) {
+            return mapOf("contract" to BackgroundGraphicsTrimPolicy.CONTRACT)
+        }
         System.loadLibrary("dexkit")
         return DexKitBridge.create(apk).use { bridge ->
             bridge.setThreadNum(2)

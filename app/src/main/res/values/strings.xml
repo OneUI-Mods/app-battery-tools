@@ -76,9 +76,12 @@ Hook: %2$s
   <string name="wallpaper_detail">Frees the wallpaper process’s GPU texture and window-buffer caches 4 seconds after every wallpaper engine is hidden. They reload on the next draw, so the first redraw after returning Home may be slightly slower. Wallpaper settings and images are untouched.</string>
   <string name="island_previews">Load app icons only when they are drawn</string>
   <string name="island_image_cache">Cap the notification and art image memory cache to 16 MB</string>
-  <string name="island_detail">Loads app icons only when drawn (keeping recent ones in a 16 MB cache), caps widget previews to 256 pixels, and caps the Coil image memory cache to 16 MB so hardware bitmaps do not grow unbounded on high-RAM devices. Adaptive icons and overlays remain unchanged.</string>
+  <string name="island_gpu_trim">Release idle GPU scratch buffers while collapsed</string>
+  <string name="island_detail">Loads app icons only when drawn (keeping recent ones in a 16 MB cache), caps widget previews to 256 pixels, caps the Coil image memory cache to 16 MB, and flushes purgeable GPU scratch textures 5 seconds after overlay layout changes while keeping the pill active.</string>
   <string name="kwgt_cache_cap">Cap the widget image memory cache to 16 MB</string>
   <string name="kwgt_detail">Caps KWGT’s in-memory image cache calculation to 16 MB instead of scaling up to 50+ MB on high-RAM devices. Widget layouts, appearance and update schedules remain unchanged.</string>
+  <string name="bg_gpu_trim">Release GPU and glyph caches when idle in background</string>
+  <string name="bg_gpu_trim_detail">Frees GPU textures, glyph caches, and hidden rendering contexts 8 seconds after all app windows leave the screen. Background audio, Picture-in-Picture, notifications, and app state remain untouched.</string>
     <string name="store_banner">Stop banner videos when leaving the store</string>
     <string name="store_banner_detail">When Galaxy Store is no longer visible, stops its home banner videos and releases their decoders. Playback can restart in the store and app updates continue normally. Restart the store to apply changes.</string>
 </resources>
