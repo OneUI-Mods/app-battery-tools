@@ -41,6 +41,9 @@ object Targets {
     const val YOUTUBE = "com.google.android.youtube"
     const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
     const val SMARTCAPTURE = "com.samsung.android.app.smartcapture"
+    const val SETTINGS = "com.android.settings"
+    const val MACRODROID = "com.arlosoft.macrodroid"
+    const val SAMSUNG_EMAIL = "com.samsung.android.email.provider"
     const val GALAXY_STORE = "com.sec.android.app.samsungapps"
     const val STORE_BANNER = "store_banner"
     val all =
@@ -214,6 +217,30 @@ object Targets {
                 BackgroundGraphicsTrimPolicy.RULE,
                 R.string.bg_gpu_trim_detail,
                 listOf(Option("smartcapture_bg_gpu_trim", R.string.bg_gpu_trim)),
+            ),
+            Target(
+                SETTINGS,
+                "Settings",
+                "",
+                BackgroundGraphicsTrimPolicy.RULE,
+                R.string.bg_gpu_trim_detail,
+                listOf(Option("settings_bg_gpu_trim", R.string.bg_gpu_trim)),
+            ),
+            Target(
+                MACRODROID,
+                "MacroDroid",
+                "",
+                BackgroundGraphicsTrimPolicy.RULE,
+                R.string.bg_gpu_trim_detail,
+                listOf(Option("macrodroid_bg_gpu_trim", R.string.bg_gpu_trim)),
+            ),
+            Target(
+                SAMSUNG_EMAIL,
+                "Samsung Email",
+                "",
+                BackgroundGraphicsTrimPolicy.RULE,
+                R.string.bg_gpu_trim_detail,
+                listOf(Option("samsung_email_bg_gpu_trim", R.string.bg_gpu_trim)),
             ),
             Target(
                 WALLPAPER,

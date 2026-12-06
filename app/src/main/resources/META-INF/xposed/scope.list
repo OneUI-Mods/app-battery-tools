@@ -20,4 +20,7 @@ app.morphe.android.youtube
 com.google.android.youtube
 com.google.android.googlequicksearchbox
 com.samsung.android.app.smartcapture
+com.android.settings
+com.arlosoft.macrodroid
+com.samsung.android.email.provider
 com.sec.android.app.samsungapps

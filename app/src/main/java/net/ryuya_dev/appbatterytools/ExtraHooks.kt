@@ -48,10 +48,12 @@ internal class ExtraHooks(
                 Targets.WINDOWS -> {
                     if (config.getBoolean("windows_database")) windowsDatabase(config)
                     if (config.getBoolean("windows_connections")) windowsClients(config)
+                    BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
                 }
                 Targets.GOVEE,
                 Targets.SESAME -> {
                     BleWifiHooks(module, context, report).install()
+                    BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
                     return
                 }
                 Targets.ISLAND -> {
@@ -74,8 +76,14 @@ internal class ExtraHooks(
                     return
                 }
                 Targets.EQ -> equalizer(config)
-                Targets.ECOVACS -> ecovacs(config)
-                Targets.LANDROP,
+                Targets.ECOVACS -> {
+                    ecovacs(config)
+                    BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
+                }
+                Targets.LANDROP -> {
+                    LifecycleHooks(module, context, report, ::changed).install(config)
+                    BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
+                }
                 Targets.CONTINUITY ->
                     LifecycleHooks(module, context, report, ::changed).install(config)
                 Targets.SEAD -> {
@@ -87,7 +95,10 @@ internal class ExtraHooks(
                 }
                 Targets.WEATHER,
                 Targets.SMARTTHINGS,
-                Targets.TAPO,
+                Targets.TAPO -> {
+                    CleanupHooks(module, context, report, ::changed).install(config)
+                    BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
+                }
                 Targets.SIMEJI -> CleanupHooks(module, context, report, ::changed).install(config)
                 else -> {
                     if (target.rule == BackgroundGraphicsTrimPolicy.RULE) {

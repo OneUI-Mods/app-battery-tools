@@ -20,8 +20,8 @@ android {
         applicationId = "net.ryuya_dev.appbatterytools"
         minSdk = 35
         targetSdk = 37
-        versionCode = 44
-        versionName = "0.9.5"
+        versionCode = 45
+        versionName = "0.9.6"
         externalNativeBuild { cmake { abiFilters("arm64-v8a") } }
         testInstrumentationRunner = "net.ryuya_dev.appbatterytools.DiscoveryInstrumentation"
     }

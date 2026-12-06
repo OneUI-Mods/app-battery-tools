@@ -3,6 +3,7 @@ package net.ryuya_dev.appbatterytools
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
+import android.app.Service
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.os.Bundle
@@ -20,8 +21,9 @@ import java.util.WeakHashMap
 internal object BackgroundGraphicsTrimPolicy {
     const val RULE: String = "android-bg-gpu-trim-v1"
     const val CONTRACT: String = "android-bg-gpu-trim"
-    const val IDLE_DELAY_MS: Long = 8_000L
-    const val INITIAL_DELAY_MS: Long = 4_000L
+    // Samsung Freecess がバックグラウンド 3〜5 秒でプロセスを凍結する前に回収を完了させるため 1.5 秒とする。
+    const val IDLE_DELAY_MS: Long = 1_500L
+    const val INITIAL_DELAY_MS: Long = 1_500L
 
     /** 表示中Activityも可視ウィンドウも無い場合のみトリム対象とする。 */
     fun shouldTrim(startedActivities: Int, hasVisibleWindow: Boolean): Boolean =
@@ -248,6 +250,16 @@ internal class BackgroundGraphicsTrimHooks(
                 )
             handles +=
                 module.hook(removeView).intercept { chain ->
+                    val result = chain.proceed()
+                    main.post { scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS) }
+                    result
+                }
+        }
+        // SmartCapture のような非Activityサービス完了時にも、可視ウィンドウが無ければ遅延回収を予約する。
+        runCatching {
+            val serviceDestroy = Service::class.java.getDeclaredMethod("onDestroy")
+            handles +=
+                module.hook(serviceDestroy).intercept { chain ->
                     val result = chain.proceed()
                     main.post { scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS) }
                     result
