@@ -19,6 +19,7 @@
         <package android:name="app.morphe.android.youtube" />
         <package android:name="com.google.android.youtube" />
         <package android:name="dev.raincord.app" />
+        <package android:name="com.google.android.googlequicksearchbox" />
         <package android:name="app.landrop.landrop_flutter" />
         <package android:name="com.samsung.android.mcfds" />
         <package android:name="com.samsung.android.sead" />

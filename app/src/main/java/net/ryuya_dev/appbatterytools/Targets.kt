@@ -40,6 +40,7 @@ object Targets {
     const val YOUTUBE_MORPHE = "app.morphe.android.youtube"
     const val YOUTUBE = "com.google.android.youtube"
     const val RAINCORD = "dev.raincord.app"
+    const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
     const val GALAXY_STORE = "com.sec.android.app.samsungapps"
     const val STORE_BANNER = "store_banner"
     val all =
@@ -205,6 +206,14 @@ object Targets {
                 BackgroundGraphicsTrimPolicy.RULE,
                 R.string.bg_gpu_trim_detail,
                 listOf(Option("raincord_bg_gpu_trim", R.string.bg_gpu_trim)),
+            ),
+            Target(
+                GOOGLE_APP,
+                "Google",
+                "",
+                BackgroundGraphicsTrimPolicy.RULE,
+                R.string.bg_gpu_trim_detail,
+                listOf(Option("google_app_bg_gpu_trim", R.string.bg_gpu_trim)),
             ),
             Target(
                 WALLPAPER,

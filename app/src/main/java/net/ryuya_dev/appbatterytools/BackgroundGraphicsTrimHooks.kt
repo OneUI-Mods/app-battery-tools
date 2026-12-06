@@ -124,6 +124,7 @@ internal class BackgroundGraphicsTrimHooks(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val started = Collections.newSetFromMap(WeakHashMap<Activity, Boolean>())
+    private val handles = mutableListOf<HookHandle>()
     private var retired = false
 
     private val trimTask = Runnable {
@@ -180,6 +181,8 @@ internal class BackgroundGraphicsTrimHooks(
             }
 
         app.registerActivityLifecycleCallbacks(callbacks)
+        // Google Discover のような非Activityオーバーレイウィンドウの非表示遷移も拾ってGPUキャッシュを回収する。
+        installWindowVisibilityHooks()
         // ホットリロード時点で既にバックグラウンド待機中のプロセスも初回1回だけ回収対象とする。
         main.post {
             if (!retired && !PlatformGraphicsTrim.hasVisibleWindow() && started.isEmpty()) {
@@ -190,8 +193,56 @@ internal class BackgroundGraphicsTrimHooks(
         module.onRetire {
             retired = true
             main.removeCallbacks(trimTask)
+            handles.forEach { runCatching { it.unhook() } }
+            handles.clear()
             runCatching { app.unregisterActivityLifecycleCallbacks(callbacks) }
             started.clear()
+        }
+    }
+
+    /** オーバーレイウィンドウの非表示化・削除イベントをフックし、バックグラウンド回収を予約する。 */
+    @SuppressLint("BlockedPrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi", "PrivateApi")
+    private fun installWindowVisibilityHooks() {
+        runCatching {
+            val viewRootClass = Class.forName("android.view.ViewRootImpl")
+            val visibilityMethod =
+                runCatching {
+                    viewRootClass.getDeclaredMethod(
+                        "handleAppVisibility",
+                        Boolean::class.javaPrimitiveType,
+                    )
+                }.getOrElse {
+                    viewRootClass.getDeclaredMethod(
+                        "dispatchAppVisibility",
+                        Boolean::class.javaPrimitiveType,
+                    )
+                }
+            handles +=
+                module.hook(visibilityMethod).intercept { chain ->
+                    val result = chain.proceed()
+                    val visible = chain.args.getOrNull(0) as? Boolean
+                    if (visible == true) {
+                        main.removeCallbacks(trimTask)
+                    } else if (visible == false) {
+                        main.post { scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS) }
+                    }
+                    result
+                }
+        }
+        runCatching {
+            val wmgClass = Class.forName("android.view.WindowManagerGlobal")
+            val removeView =
+                wmgClass.getDeclaredMethod(
+                    "removeView",
+                    View::class.java,
+                    Boolean::class.javaPrimitiveType,
+                )
+            handles +=
+                module.hook(removeView).intercept { chain ->
+                    val result = chain.proceed()
+                    main.post { scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS) }
+                    result
+                }
         }
     }
 
