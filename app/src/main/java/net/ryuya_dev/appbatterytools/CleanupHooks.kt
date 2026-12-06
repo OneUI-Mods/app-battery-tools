@@ -43,11 +43,16 @@ internal class CleanupHooks(
                 Targets.SMARTTHINGS -> smartThings(config)
                 Targets.TAPO -> tapo(config)
                 Targets.SIMEJI -> {
-                    handles +=
-                        module.hook(method(config, "simeji_schedule")).intercept {
-                            changed()
-                            null // Only the reviewed SDK ANR-polling registration is suppressed.
-                        }
+                    if (config.getBoolean("simeji_anr")) {
+                        handles +=
+                            module.hook(method(config, "simeji_schedule")).intercept {
+                                changed()
+                                null // 調査済み診断SDKのANR定期監視登録のみ抑止する
+                            }
+                    }
+                    if (config.getBoolean("simeji_memory_trim")) {
+                        SimejiMemoryTrimHooks(module, context, report, changed).install(config)
+                    }
                 }
                 else -> error("Unknown cleanup target")
             }

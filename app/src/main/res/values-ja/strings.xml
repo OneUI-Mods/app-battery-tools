@@ -59,7 +59,8 @@
   <string name="tapo_release">Matter探索の開始に失敗したときの取得分を解放する</string>
   <string name="tapo_release_detail">探索開始が例外で失敗したとき、その呼び出しが取得したマルチキャストロックの参照だけを返します。既存の探索と正常に始まった探索は維持します。</string>
   <string name="simeji_anr">診断SDKの定期的なANR監視を停止する</string>
-  <string name="simeji_anr_detail">確認済みの診断SDKによる500ms周期のANR監視の登録を止めます。そのSDKの新しいANRレポートは取得されなくなります。文字入力・変換・テーマ・アプリのクラッシュ処理は維持します。</string>
+  <string name="simeji_memory_trim">キーボード非表示後にGPUと画像キャッシュを解放する</string>
+  <string name="simeji_anr_detail">確認済みの診断SDKによる500ms周期のANR監視を止め、キーボードが4秒間隠れたあとにGPUテクスチャ・グリフキャッシュ・描画バッファと未使用画像キャッシュを解放します。文字入力・変換・テーマ・アプリのクラッシュ処理は維持します。</string>
   <string name="weather_name">ウェザーニュース</string>
   <string name="govee_detail">Wi-Fi未接続中のBLE探索を一時停止し、再接続で要求を再開します。既存のBluetooth接続は維持します。起動保護との競合を避けて起動処理後に準備するため、それ以前に始まった探索には次の登録から作用します。モバイル回線だけの間は機器検出が使えない場合があります。</string>
   <string name="landrop_release">エンジン終了後の探索ロックを解放する</string>
@@ -75,7 +76,10 @@
   <string name="wallpaper_trim">壁紙が隠れている間、GPUメモリを解放する</string>
   <string name="wallpaper_detail">全ての壁紙エンジンが4秒間隠れたあと、壁紙プロセスのGPUテクスチャとウィンドウバッファのキャッシュを解放します。ホームに戻った直後の再描画は少し遅くなることがあります。壁紙の設定と画像は変更しません。</string>
   <string name="island_previews">アプリのアイコンを描画するときだけ読み込む</string>
-  <string name="island_detail">起動時に全アプリのアイコンを読み込む代わりに、描画時だけ読み込み、最近描いたものを16 MBのキャッシュに残します。アダプティブアイコンとモノクロアイコンはレイヤーを保ちます。ウィジェットのプレビューは長辺256ピクセル以下で保持します。多くのアイコンを初めて表示するときは、少し時間がかかることがあります。</string>
+  <string name="island_image_cache">画像メモリキャッシュの上限を16 MBに抑える</string>
+  <string name="island_detail">起動時に全アプリのアイコンを読み込む代わりに描画時だけ読み込み、ウィジェットプレビューを長辺256ピクセル以下に保ちます。さらに通知・アートワーク用のCoil画像メモリキャッシュ上限を16 MBに抑え、大容量RAM端末でのハードウェアBitmap肥大を防ぎます。表示や動作は維持します。</string>
+  <string name="kwgt_cache_cap">画像メモリキャッシュの上限を16 MBに抑える</string>
+  <string name="kwgt_detail">大容量RAM端末で50 MB以上に膨らむKWGTのメモリ内画像キャッシュ上限を16 MBに抑えます。ウィジェットの表示内容や更新周期は変更しません。</string>
     <string name="store_banner">画面を離れたらバナー動画を停止</string>
     <string name="store_banner_detail">Galaxy Storeが見えなくなったらトップ画面のバナー動画を停止し、デコーダーを解放します。ストアに戻った後の再生とアプリの更新は通常どおりです。設定はGalaxy Storeの再起動後に反映されます。</string>
 </resources>

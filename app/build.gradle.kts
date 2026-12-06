@@ -13,8 +13,8 @@ android {
         applicationId = "net.ryuya_dev.appbatterytools"
         minSdk = 35
         targetSdk = 37
-        versionCode = 34
-        versionName = "0.6.13"
+        versionCode = 36
+        versionName = "0.7.1"
         testInstrumentationRunner = "net.ryuya_dev.appbatterytools.DiscoveryInstrumentation"
     }
     buildFeatures { buildConfig = true }

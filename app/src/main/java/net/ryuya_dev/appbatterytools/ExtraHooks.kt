@@ -55,9 +55,20 @@ internal class ExtraHooks(
                     return
                 }
                 Targets.ISLAND -> {
-                    WidgetPreviewHooks(module, report).install()
+                    if (config.getBoolean("island_previews")) {
+                        WidgetPreviewHooks(module, report).install()
+                    }
+                    if (config.getBoolean("island_image_cache")) {
+                        MemoryCacheCapHooks(module, context, report, ::changed)
+                            .installIsland(config)
+                    }
                     report("active", null, null)
                     return
+                }
+                Targets.KWGT -> {
+                    if (config.getBoolean("kwgt_cache_cap")) {
+                        MemoryCacheCapHooks(module, context, report, ::changed).installKwgt(config)
+                    }
                 }
                 Targets.WALLPAPER -> {
                     WallpaperTrimHooks(module, report).install()

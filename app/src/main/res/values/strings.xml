@@ -58,7 +58,8 @@ Hook: %2$s
   <string name="tapo_release">Release the acquisition when Matter discovery cannot start</string>
   <string name="tapo_release_detail">Rolls back only the multicast lock acquisition made by a failed startup. Existing and successful discovery retain their normal lifecycle.</string>
   <string name="simeji_anr">Stop the diagnostic SDK’s recurring ANR polling</string>
-  <string name="simeji_anr_detail">Prevents the reviewed diagnostic SDK from registering its 500 ms ANR polling task. That SDK’s new ANR reports are unavailable. Typing, conversion, themes and application crash handling are retained.</string>
+  <string name="simeji_memory_trim">Release GPU and image caches after hiding the keyboard</string>
+  <string name="simeji_anr_detail">Stops the reviewed diagnostic SDK’s 500 ms ANR polling and releases GPU textures, glyph caches, and offscreen keyboard buffers 4 seconds after the keyboard hides. Typing, conversion, themes and crash handling are retained.</string>
   <string name="weather_name">Weathernews</string>
   <string name="govee_detail">Pauses BLE discovery while disconnected from Wi-Fi and resumes requests when Wi-Fi reconnects. Existing Bluetooth connections remain. To coexist with the protected startup, preparation runs after application creation; scans already started before preparation are covered from their next registration. Discovery may be unavailable on mobile data alone.</string>
   <string name="landrop_release">Release the discovery lock after the engine finishes</string>
@@ -74,7 +75,10 @@ Hook: %2$s
   <string name="wallpaper_trim">Release the live wallpaper’s GPU memory while it is hidden</string>
   <string name="wallpaper_detail">Frees the wallpaper process’s GPU texture and window-buffer caches 4 seconds after every wallpaper engine is hidden. They reload on the next draw, so the first redraw after returning Home may be slightly slower. Wallpaper settings and images are untouched.</string>
   <string name="island_previews">Load app icons only when they are drawn</string>
-  <string name="island_detail">Instead of loading every launchable app’s icon at startup, icons are read only when drawn; recently drawn ones stay in a 16 MB cache. Adaptive and monochrome icons keep their layers. Widget previews are kept at most 256 pixels on their longest side. Showing many icons for the first time can take slightly longer.</string>
+  <string name="island_image_cache">Cap the notification and art image memory cache to 16 MB</string>
+  <string name="island_detail">Loads app icons only when drawn (keeping recent ones in a 16 MB cache), caps widget previews to 256 pixels, and caps the Coil image memory cache to 16 MB so hardware bitmaps do not grow unbounded on high-RAM devices. Adaptive icons and overlays remain unchanged.</string>
+  <string name="kwgt_cache_cap">Cap the widget image memory cache to 16 MB</string>
+  <string name="kwgt_detail">Caps KWGT’s in-memory image cache calculation to 16 MB instead of scaling up to 50+ MB on high-RAM devices. Widget layouts, appearance and update schedules remain unchanged.</string>
     <string name="store_banner">Stop banner videos when leaving the store</string>
     <string name="store_banner_detail">When Galaxy Store is no longer visible, stops its home banner videos and releases their decoders. Playback can restart in the store and app updates continue normally. Restart the store to apply changes.</string>
 </resources>

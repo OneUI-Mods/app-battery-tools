@@ -176,9 +176,36 @@ internal object CleanupDiscovery {
                 it.calls("android.app.ActivityManager", "getProcessesInErrorState")
             },
         )
+        // キーボード非表示時にレベル40相当のキャッシュ解放を呼ぶための管理クラスを一意に特定する
+        val memoryManager =
+            bridge
+                .findClass {
+                    matcher {
+                        usingStrings(listOf("device_memory", "/proc/meminfo", "MemoryManager"))
+                    }
+                }
+                .single()
+        val trimSingleton =
+            memoryManager.methods.single {
+                Modifier.isStatic(it.modifiers) &&
+                    it.paramTypeNames.isEmpty() &&
+                    it.returnTypeName == memoryManager.name
+            }
+        val trimBackground =
+            memoryManager.methods.single { method ->
+                !Modifier.isStatic(method.modifiers) &&
+                    method.paramTypeNames.isEmpty() &&
+                    method.returnTypeName == "void" &&
+                    method.usingNumbers.any { it.longValue() == 40L } &&
+                    method.invokes.any { call ->
+                        call.name == "trimMemory" && call.paramTypeNames == listOf("int")
+                    }
+            }
         return mapOf(
-            "contract" to "simeji-sdk-anr-polling",
+            "contract" to "simeji-sdk-anr-and-memory",
             "simeji_schedule" to scheduler.descriptor,
+            "simeji_trim_singleton" to trimSingleton.descriptor,
+            "simeji_trim_bg" to trimBackground.descriptor,
         )
     }
 }

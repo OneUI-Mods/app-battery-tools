@@ -16,7 +16,6 @@ internal object ExtraDiscovery {
         if (packageName == Targets.GOVEE || packageName == Targets.SESAME)
             return mapOf("contract" to "android-ble-wifi")
         if (packageName == Targets.WALLPAPER) return mapOf("contract" to "android-wallpaper-trim")
-        if (packageName == Targets.ISLAND) return mapOf("contract" to "android-widget-preview")
         System.loadLibrary("dexkit")
         return DexKitBridge.create(apk).use { bridge ->
             bridge.setThreadNum(2)
@@ -25,6 +24,8 @@ internal object ExtraDiscovery {
                 Targets.WINDOWS -> windows(bridge)
                 Targets.EQ -> equalizer(bridge)
                 Targets.ECOVACS -> ecovacs(bridge)
+                Targets.ISLAND -> island(bridge)
+                Targets.KWGT -> kwgt(bridge)
                 Targets.SEAD -> CameraWorkerDiscovery.explore(bridge, framework)
                 Targets.LANDROP,
                 Targets.CONTINUITY -> LifecycleDiscovery.explore(packageName, bridge)
@@ -188,6 +189,62 @@ internal object ExtraDiscovery {
             "matter_initialize" to initialize.descriptor,
             "matter_create" to create.descriptor,
             "matter_destroy" to destroy.descriptor,
+        )
+    }
+
+    /** Dynamic Island (Coil) の画像メモリキャッシュ生成コンストラクタを意味と型から一意に特定する。 */
+    private fun island(bridge: DexKitBridge): Map<String, String?> {
+        val builder =
+            bridge
+                .findMethod {
+                    matcher { usingStrings(listOf("percent must be in the range [0.0, 1.0].")) }
+                }
+                .single { method ->
+                    method.invokes.any {
+                        it.declaredClassName == "android.app.ActivityManager" &&
+                            it.name == "getLargeMemoryClass"
+                    } &&
+                        method.invokes.any {
+                            it.declaredClassName == "android.app.ActivityManager" &&
+                                it.name == "isLowRamDevice"
+                        }
+                }
+        val cacheCtor =
+            builder.invokes
+                .distinctBy { it.descriptor }
+                .single { call ->
+                    call.name == "<init>" &&
+                        call.paramTypeNames.size == 2 &&
+                        call.paramTypeNames[0] == "long"
+                }
+        val cacheClass = checkNotNull(bridge.getClassData(cacheCtor.declaredClassName))
+        check(cacheClass.fields.any { it.typeName == "long" && !Modifier.isStatic(it.modifiers) })
+        return mapOf(
+            "contract" to "island-memory",
+            "island_cache_ctor" to cacheCtor.descriptor,
+        )
+    }
+
+    /** KWGT の画像メモリキャッシュサイズ計算メソッドを意味と型から一意に特定する。 */
+    private fun kwgt(bridge: DexKitBridge): Map<String, String?> {
+        val sizeMethod =
+            bridge
+                .findMethod {
+                    matcher { usingStrings(listOf("Creating memory cache: %dMB")) }
+                }
+                .single {
+                    Modifier.isStatic(it.modifiers) &&
+                        it.paramTypeNames == listOf("android.content.Context") &&
+                        it.returnTypeName == "int"
+                }
+        val cacheClass = checkNotNull(sizeMethod.declaredClass)
+        check(
+            cacheClass.methods.any { it.usingStrings.contains("Cleaning all memory caches") } &&
+                cacheClass.methods.any { it.usingStrings.contains("Trimming cache to minimum") },
+        )
+        return mapOf(
+            "contract" to "kwgt-memory-cache",
+            "kwgt_cache_size" to sizeMethod.descriptor,
         )
     }
 }

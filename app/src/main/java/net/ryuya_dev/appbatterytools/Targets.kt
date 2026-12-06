@@ -34,6 +34,7 @@ object Targets {
     const val SEAD = "com.samsung.android.sead"
     const val WALLPAPER = "jp.kamesan.android.multiple_picture_wallpaper_2"
     const val ISLAND = "com.pryshedko.mtisland"
+    const val KWGT = "org.kustom.widget"
     const val GALAXY_STORE = "com.sec.android.app.samsungapps"
     const val STORE_BANNER = "store_banner"
     val all =
@@ -133,17 +134,31 @@ object Targets {
                 SIMEJI,
                 "Simeji",
                 "4e5a78c0450316e38afab3ecb6bac9932c095f2b34360c40129857b78657e24f",
-                "simeji-sdk-anr-polling-v1",
+                "simeji-sdk-anr-and-memory-v2",
                 R.string.simeji_anr_detail,
-                listOf(Option("simeji_anr", R.string.simeji_anr)),
+                listOf(
+                    Option("simeji_anr", R.string.simeji_anr),
+                    Option("simeji_memory_trim", R.string.simeji_memory_trim),
+                ),
             ),
             Target(
                 ISLAND,
                 "Dynamic Island (mtisland)",
                 "63e05db5ac02a4147a134b5209edca396cce8c46a9edb09b3173d3d5c821341e",
-                "widget-preview-reduce-v1",
+                "island-memory-v2",
                 R.string.island_detail,
-                listOf(Option("island_previews", R.string.island_previews)),
+                listOf(
+                    Option("island_previews", R.string.island_previews),
+                    Option("island_image_cache", R.string.island_image_cache),
+                ),
+            ),
+            Target(
+                KWGT,
+                "KWGT",
+                "62beafc9b4eb12ac6b242b0420f11b4b3c3f7dd3c0eb732e5d791a66776cc274",
+                "kwgt-memory-cache-cap-v1",
+                R.string.kwgt_detail,
+                listOf(Option("kwgt_cache_cap", R.string.kwgt_cache_cap)),
             ),
             Target(
                 WALLPAPER,
