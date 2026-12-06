@@ -32,6 +32,7 @@
 %4$s</string>
   <string name="tab_apps">アプリ</string>
   <string name="tab_status">状態</string>
+  <string name="tab_zombies">ゾンビ</string>
   <string name="tab_about">情報</string>
   <string name="state_suppressed">エリア通知OFFのため測位を停止</string>
   <string name="flag_ready">エリア通知のOFF判定: 対応済み</string>
@@ -83,4 +84,31 @@
   <string name="bg_gpu_trim_detail">アプリの画面がすべて非表示になってから8秒後に、未解放のGPUテクスチャ・グリフキャッシュ・非表示描画コンテキストを回収します。バックグラウンド再生・PiP・通知・画面状態は維持します。</string>
     <string name="store_banner">画面を離れたらバナー動画を停止</string>
     <string name="store_banner_detail">Galaxy Storeが見えなくなったらトップ画面のバナー動画を停止し、デコーダーを解放します。ストアに戻った後の再生とアプリの更新は通常どおりです。設定はGalaxy Storeの再起動後に反映されます。</string>
+  <string name="zombie_ready_title">ゾンビプロセスの検知</string>
+  <string name="zombie_ready_detail">重複残留したShizuku／root補助サービスや親アプリ不在の残留プロセスをスキャンします。</string>
+  <string name="zombie_scan">スキャン</string>
+  <string name="zombie_scanning">プロセスをスキャン中…</string>
+  <string name="zombie_killing">タスクキルを実行中…</string>
+  <string name="zombie_kill_all">ゾンビを一括タスクキル（%1$d件）</string>
+  <string name="zombie_kill_all_empty">ゾンビを一括タスクキル</string>
+  <string name="zombie_kill_one">タスクキル</string>
+  <string name="zombie_none_title">ゾンビプロセスは検知されませんでした</string>
+  <string name="zombie_found_title">ゾンビ検知: %1$d件（合計 %2$s）</string>
+  <string name="zombie_summary_counts">全プロセス %1$d件を検査 · 稼働中の補助プロセス %2$d件</string>
+  <string name="zombie_root_required_title">root権限（su）が必要です</string>
+  <string name="zombie_root_required_detail">KernelSU Manager等でApp Battery Toolsにroot権限を許可してから「スキャン」を押してください。</string>
+  <string name="zombie_scan_error_title">スキャンに失敗しました</string>
+  <string name="zombie_scan_error_detail">詳細: %1$s</string>
+  <string name="zombie_kill_success">%1$d件のプロセスをタスクキルしました。</string>
+  <string name="zombie_kill_partial">%1$d件を終了、%2$d件は終了できませんでした。</string>
+  <string name="zombie_section_detected">検知されたゾンビ・残留プロセス</string>
+  <string name="zombie_section_empty">重複残留・親アプリ不在・Defunct状態のプロセスはありません。</string>
+  <string name="zombie_section_helpers">稼働中のroot / Shizuku補助プロセス</string>
+  <string name="zombie_helpers_empty">稼働中のroot / Shizuku補助プロセスはありません。</string>
+  <string name="zombie_reason_duplicate">理由: 重複残留（同じ補助サービスの古いプロセス）</string>
+  <string name="zombie_reason_orphan">理由: 親アプリ終了後の残留サービス</string>
+  <string name="zombie_reason_defunct">理由: OSゾンビ状態 Defunct (Z) · 親PID %1$d（直接終了不可）</string>
+  <string name="zombie_helper_owner_running">親アプリ稼働中（%1$s）</string>
+  <string name="zombie_process_meta">PID %1$d · %2$s · %3$s · 稼働 %4$s</string>
+  <string name="zombie_footnote">このタブを開いたとき・操作したときだけオンデマンドで検査します（常駐監視なし）。system_server・shizuku_server・sui・vectord等のシステム基盤プロセスは誤終了防止のため常に保護されます。</string>
 </resources>

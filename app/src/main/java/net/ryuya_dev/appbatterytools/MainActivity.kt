@@ -15,6 +15,8 @@ import com.google.android.material.textview.MaterialTextView
 /** No polling service: diagnostics refresh only while opening this screen or on demand. */
 class MainActivity : AppCompatActivity() {
     private lateinit var tabs: SettingsTabs
+    private lateinit var zombieTab: ZombieTabController
+    private var zombieTabIndex = -1
     private val statuses = linkedMapOf<String, MaterialTextView>()
     private val settings by lazy { getSharedPreferences("settings", 0) }
     private val statusEvents =
@@ -87,6 +89,25 @@ class MainActivity : AppCompatActivity() {
         }
         diagnostics.addView(footnote(getString(R.string.discovery_detail)))
 
+        val zombiesPage = tabs.page(R.string.tab_zombies)
+        zombieTabIndex = tabs.tabs.tabCount - 1
+        zombieTab = ZombieTabController(this, zombiesPage)
+        tabs.tabs.addOnTabSelectedListener(
+            object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
+                override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
+                    if (tab.position == zombieTabIndex) zombieTab.ensureInitialScan()
+                }
+
+                override fun onTabUnselected(
+                    tab: com.google.android.material.tabs.TabLayout.Tab?,
+                ) {}
+
+                override fun onTabReselected(
+                    tab: com.google.android.material.tabs.TabLayout.Tab?,
+                ) {}
+            },
+        )
+
         val about = tabs.page(R.string.tab_about)
         Ui.section(about, getString(R.string.tab_about), first = true)
         val startup = Ui.card(about)
@@ -124,6 +145,9 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(-1, -2),
         )
         tabs.restore()
+        if (tabs.tabs.selectedTabPosition == zombieTabIndex) {
+            zombieTab.ensureInitialScan()
+        }
         refresh()
     }
 
@@ -242,5 +266,10 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         tabs.save(outState)
         super.onSaveInstanceState(outState)
+    }
+
+    override fun onDestroy() {
+        if (::zombieTab.isInitialized) zombieTab.destroy()
+        super.onDestroy()
     }
 }

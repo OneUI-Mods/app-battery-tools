@@ -31,6 +31,7 @@ Last cleanup: %3$d callbacks
 %4$s</string>
   <string name="tab_apps">Apps</string>
   <string name="tab_status">Status</string>
+  <string name="tab_zombies">Zombies</string>
   <string name="tab_about">About</string>
   <string name="state_suppressed">Stopped: area notifications are off</string>
   <string name="flag_ready">Area OFF setting: reviewed and supported</string>
@@ -82,4 +83,31 @@ Hook: %2$s
   <string name="bg_gpu_trim_detail">Frees GPU textures, glyph caches, and hidden rendering contexts 8 seconds after all app windows leave the screen. Background audio, Picture-in-Picture, notifications, and app state remain untouched.</string>
     <string name="store_banner">Stop banner videos when leaving the store</string>
     <string name="store_banner_detail">When Galaxy Store is no longer visible, stops its home banner videos and releases their decoders. Playback can restart in the store and app updates continue normally. Restart the store to apply changes.</string>
+  <string name="zombie_ready_title">Zombie Process Detector</string>
+  <string name="zombie_ready_detail">Scans for duplicate or orphaned Shizuku/root helper processes and defunct zombies.</string>
+  <string name="zombie_scan">Scan</string>
+  <string name="zombie_scanning">Scanning processes…</string>
+  <string name="zombie_killing">Killing processes…</string>
+  <string name="zombie_kill_all">Kill all zombies (%1$d)</string>
+  <string name="zombie_kill_all_empty">Kill all zombies</string>
+  <string name="zombie_kill_one">Kill process</string>
+  <string name="zombie_none_title">No zombie processes detected</string>
+  <string name="zombie_found_title">Zombies detected: %1$d (total %2$s)</string>
+  <string name="zombie_summary_counts">Inspected %1$d processes · %2$d active helper services</string>
+  <string name="zombie_root_required_title">Root access (su) required</string>
+  <string name="zombie_root_required_detail">Grant root permission to App Battery Tools in KernelSU Manager, then tap Scan.</string>
+  <string name="zombie_scan_error_title">Scan failed</string>
+  <string name="zombie_scan_error_detail">Detail: %1$s</string>
+  <string name="zombie_kill_success">Killed %1$d process(es).</string>
+  <string name="zombie_kill_partial">Killed %1$d process(es); %2$d could not be stopped.</string>
+  <string name="zombie_section_detected">Detected zombies and leaked services</string>
+  <string name="zombie_section_empty">No duplicate, orphaned, or defunct processes found.</string>
+  <string name="zombie_section_helpers">Active root / Shizuku helper processes</string>
+  <string name="zombie_helpers_empty">No active root / Shizuku helper processes running.</string>
+  <string name="zombie_reason_duplicate">Reason: duplicate stale helper service</string>
+  <string name="zombie_reason_orphan">Reason: orphaned service after parent app exited</string>
+  <string name="zombie_reason_defunct">Reason: OS defunct (Z) · parent PID %1$d (cannot kill directly)</string>
+  <string name="zombie_helper_owner_running">Parent app running (%1$s)</string>
+  <string name="zombie_process_meta">PID %1$d · %2$s · %3$s · up %4$s</string>
+  <string name="zombie_footnote">Runs on demand only when opening or refreshing this tab (no background polling). Core daemons such as system_server, shizuku_server, sui, and vectord are always protected.</string>
 </resources>
