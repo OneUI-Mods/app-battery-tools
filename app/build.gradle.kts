@@ -13,15 +13,19 @@ android {
         applicationId = "net.ryuya_dev.appbatterytools"
         minSdk = 35
         targetSdk = 37
-        versionCode = 39
-        versionName = "0.9.0"
+        versionCode = 40
+        versionName = "0.9.1"
         testInstrumentationRunner = "net.ryuya_dev.appbatterytools.DiscoveryInstrumentation"
     }
     buildFeatures { buildConfig = true }
     buildTypes {
         release {
             isDebuggable = false
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
     compileOptions {
