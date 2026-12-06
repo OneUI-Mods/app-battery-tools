@@ -79,8 +79,6 @@
   <string name="island_image_cache">画像メモリキャッシュの上限を16 MBに抑える</string>
   <string name="island_gpu_trim">待機中のGPUスクラッチキャッシュを回収する</string>
   <string name="island_detail">起動時に全アプリのアイコンを読み込む代わりに描画時だけ読み込み、ウィジェットプレビューを長辺256ピクセル以下に保ちます。さらにCoil画像メモリキャッシュ上限を16 MBに抑え、オーバーレイ変形から5秒後に解放可能なGPUスクラッチ領域を回収します。ピル表示や動作は維持します。</string>
-  <string name="kwgt_cache_cap">画像メモリキャッシュの上限を16 MBに抑える</string>
-  <string name="kwgt_detail">大容量RAM端末で50 MB以上に膨らむKWGTのメモリ内画像キャッシュ上限を16 MBに抑えます。ウィジェットの表示内容や更新周期は変更しません。</string>
   <string name="bg_gpu_trim">バックグラウンド待機時にGPU・グリフキャッシュを解放</string>
   <string name="bg_gpu_trim_detail">アプリの画面がすべて非表示になってから8秒後に、未解放のGPUテクスチャ・グリフキャッシュ・非表示描画コンテキストを回収します。バックグラウンド再生・PiP・通知・画面状態は維持します。</string>
     <string name="store_banner">画面を離れたらバナー動画を停止</string>

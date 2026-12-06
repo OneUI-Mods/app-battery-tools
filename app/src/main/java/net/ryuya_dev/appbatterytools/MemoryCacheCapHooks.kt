@@ -20,7 +20,7 @@ internal object MemoryCacheCapPolicy {
         if (requested > limit) limit else requested
 }
 
-/** Dynamic Island (Coil) および KWGT の画像メモリキャッシュ上限を適正化するフック。 */
+/** Dynamic Island (Coil) の画像メモリキャッシュ上限を適正化するフック。 */
 internal class MemoryCacheCapHooks(
     private val module: BatteryHookSession,
     private val context: Context,
@@ -48,28 +48,6 @@ internal class MemoryCacheCapHooks(
                     }
                 }
                 chain.proceed()
-            }
-        module.beforeRetirement { true }
-        module.onRetire { handles.forEach { runCatching { it.unhook() } } }
-    }
-
-    /** KWGT の画像メモリキャッシュ上限計算結果を 16 MiB 以下に抑える。 */
-    fun installKwgt(config: Bundle) {
-        val sizeMethod =
-            DexMethod(checkNotNull(config.getString("kwgt_cache_size")))
-                .getMethodInstance(context.classLoader)
-                .apply { isAccessible = true }
-        handles +=
-            module.hook(sizeMethod).intercept { chain ->
-                val result = chain.proceed()
-                val rawSize = result as? Int ?: return@intercept result
-                val capped = MemoryCacheCapPolicy.capBytes(rawSize)
-                if (capped != rawSize) {
-                    changed()
-                    capped
-                } else {
-                    result
-                }
             }
         module.beforeRetirement { true }
         module.onRetire { handles.forEach { runCatching { it.unhook() } } }

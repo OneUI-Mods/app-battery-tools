@@ -28,7 +28,6 @@ internal object ExtraDiscovery {
                 Targets.EQ -> equalizer(bridge)
                 Targets.ECOVACS -> ecovacs(bridge)
                 Targets.ISLAND -> island(bridge)
-                Targets.KWGT -> kwgt(bridge)
                 Targets.SEAD -> CameraWorkerDiscovery.explore(bridge, framework)
                 Targets.LANDROP,
                 Targets.CONTINUITY -> LifecycleDiscovery.explore(packageName, bridge)
@@ -225,29 +224,6 @@ internal object ExtraDiscovery {
         return mapOf(
             "contract" to "island-memory",
             "island_cache_ctor" to cacheCtor.descriptor,
-        )
-    }
-
-    /** KWGT の画像メモリキャッシュサイズ計算メソッドを意味と型から一意に特定する。 */
-    private fun kwgt(bridge: DexKitBridge): Map<String, String?> {
-        val sizeMethod =
-            bridge
-                .findMethod {
-                    matcher { usingStrings(listOf("Creating memory cache: %dMB")) }
-                }
-                .single {
-                    Modifier.isStatic(it.modifiers) &&
-                        it.paramTypeNames == listOf("android.content.Context") &&
-                        it.returnTypeName == "int"
-                }
-        val cacheClass = checkNotNull(sizeMethod.declaredClass)
-        check(
-            cacheClass.methods.any { it.usingStrings.contains("Cleaning all memory caches") } &&
-                cacheClass.methods.any { it.usingStrings.contains("Trimming cache to minimum") },
-        )
-        return mapOf(
-            "contract" to "kwgt-memory-cache",
-            "kwgt_cache_size" to sizeMethod.descriptor,
         )
     }
 }

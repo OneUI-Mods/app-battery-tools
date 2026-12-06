@@ -34,7 +34,6 @@ object Targets {
     const val SEAD = "com.samsung.android.sead"
     const val WALLPAPER = "jp.kamesan.android.multiple_picture_wallpaper_2"
     const val ISLAND = "com.pryshedko.mtisland"
-    const val KWGT = "org.kustom.widget"
     const val LINE = "jp.naver.line.android"
     const val INSTAGRAM = "com.instagram.android"
     const val TWITTER = "com.twitter.android"
@@ -158,14 +157,6 @@ object Targets {
                     Option("island_image_cache", R.string.island_image_cache),
                     Option("island_gpu_trim", R.string.island_gpu_trim),
                 ),
-            ),
-            Target(
-                KWGT,
-                "KWGT",
-                "62beafc9b4eb12ac6b242b0420f11b4b3c3f7dd3c0eb732e5d791a66776cc274",
-                "kwgt-memory-cache-cap-v1",
-                R.string.kwgt_detail,
-                listOf(Option("kwgt_cache_cap", R.string.kwgt_cache_cap)),
             ),
             Target(
                 LINE,
