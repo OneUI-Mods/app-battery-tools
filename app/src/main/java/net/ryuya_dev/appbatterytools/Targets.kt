@@ -39,7 +39,6 @@ object Targets {
     const val TWITTER = "com.twitter.android"
     const val YOUTUBE_MORPHE = "app.morphe.android.youtube"
     const val YOUTUBE = "com.google.android.youtube"
-    const val RAINCORD = "dev.raincord.app"
     const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
     const val SMARTCAPTURE = "com.samsung.android.app.smartcapture"
     const val GALAXY_STORE = "com.sec.android.app.samsungapps"
@@ -199,14 +198,6 @@ object Targets {
                 BackgroundGraphicsTrimPolicy.RULE,
                 R.string.bg_gpu_trim_detail,
                 listOf(Option("youtube_bg_gpu_trim", R.string.bg_gpu_trim)),
-            ),
-            Target(
-                RAINCORD,
-                "Raincord",
-                "",
-                BackgroundGraphicsTrimPolicy.RULE,
-                R.string.bg_gpu_trim_detail,
-                listOf(Option("raincord_bg_gpu_trim", R.string.bg_gpu_trim)),
             ),
             Target(
                 GOOGLE_APP,
