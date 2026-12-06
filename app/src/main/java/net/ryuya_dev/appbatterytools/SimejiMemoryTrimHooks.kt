@@ -5,12 +5,14 @@ import android.inputmethodservice.InputMethodService
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.inputmethod.EditorInfo
 import io.github.libxposed.api.XposedInterface.HookHandle
 import java.lang.reflect.Method
 import org.luckypray.dexkit.wrap.DexMethod
 
 /**
- * Simejiのキーボードが一定時間非表示のままになったときだけ、 CPUグリフキャッシュ・GPUキャッシュ・キーボード描画バッファ・未使用画像キャッシュを解放するフック。
+ * Simejiのキーボードが一定時間非表示のままになったときだけ、 CPUグリフキャッシュ・GPUキャッシュ・キーボード描画バッファ・未使用画像キャッシュ・Scudo空きプールを解放するフック。
+ * Android Insets APIによるIME非表示遷移（hideWindow / onFinishInputView）も確実に捕捉し、
  * 定期タイマーや常駐サービスは追加せず、非表示ごとに1回だけ遅延実行する。
  */
 internal class SimejiMemoryTrimHooks(
@@ -28,20 +30,42 @@ internal class SimejiMemoryTrimHooks(
     private var trimBackgroundMethod: Method? = null
 
     private val trimTask = Runnable {
-        if (retired || visible || PlatformGraphicsTrim.hasVisibleWindow()) return@Runnable
+        if (retired || visible) return@Runnable
         try {
-            // 可視ウィンドウ保護のある標準経路でCPUグリフキャッシュとGPUテクスチャを解放する
-            PlatformGraphicsTrim.trimCompleteIfHidden()
-            // Simeji自身のレベル40相当トリムを呼び、描画バッファと未使用画像キャッシュを解放する
+            // Insetsアニメーション経路ではDecorViewがVISIBLEのまま非表示になることがあるため、
+            // コンテキストを維持したまま安全なtrimCachesを必ず実行し、不可視時は全面解放も行う。
+            if (!PlatformGraphicsTrim.hasVisibleWindow()) {
+                PlatformGraphicsTrim.trimCompleteIfHidden()
+            } else {
+                runCatching { PlatformGraphicsTrim.trimCaches() }
+            }
+            // Simeji自身のレベル40相当トリムを呼び、描画バッファと未使用画像キャッシュを解放する。
             val singleton = singletonMethod?.invoke(null)
             if (singleton != null) {
                 trimBackgroundMethod?.invoke(singleton)
             }
+            // 解放済みのScudoネイティブヒープ空きプールをOSへ返却する。
+            runCatching { NativeHeapPurge.purge() }
             changed()
         } catch (error: Exception) {
             report("error", error, null)
         } catch (error: LinkageError) {
             report("error", error, null)
+        }
+    }
+
+    private fun markVisible() {
+        main.post {
+            visible = true
+            main.removeCallbacks(trimTask)
+        }
+    }
+
+    private fun markHidden() {
+        main.post {
+            visible = false
+            main.removeCallbacks(trimTask)
+            if (!retired) main.postDelayed(trimTask, TRIM_DELAY_MS)
         }
     }
 
@@ -56,30 +80,53 @@ internal class SimejiMemoryTrimHooks(
                 DexMethod(it).getMethodInstance(loader).apply { isAccessible = true }
             }
 
-        val onWindowShown = InputMethodService::class.java.getDeclaredMethod("onWindowShown")
-        val onWindowHidden = InputMethodService::class.java.getDeclaredMethod("onWindowHidden")
-
+        val imsClass = InputMethodService::class.java
         handles +=
-            module.hook(onWindowShown).intercept { chain ->
-                main.post {
-                    visible = true
-                    main.removeCallbacks(trimTask)
-                }
+            module.hook(imsClass.getDeclaredMethod("onWindowShown")).intercept { chain ->
+                markVisible()
                 chain.proceed()
             }
         handles +=
-            module.hook(onWindowHidden).intercept { chain ->
+            module.hook(imsClass.getDeclaredMethod("onWindowHidden")).intercept { chain ->
                 val result = chain.proceed()
-                main.post {
-                    visible = false
-                    main.removeCallbacks(trimTask)
-                    if (!retired) main.postDelayed(trimTask, TRIM_DELAY_MS)
-                }
+                markHidden()
                 result
             }
-        // ホットリロード時点で既にキーボード非表示なら初回1回だけ遅延解放を予約する
+        runCatching {
+            val startInput =
+                imsClass.getDeclaredMethod(
+                    "onStartInputView",
+                    EditorInfo::class.java,
+                    Boolean::class.javaPrimitiveType,
+                )
+            handles +=
+                module.hook(startInput).intercept { chain ->
+                    markVisible()
+                    chain.proceed()
+                }
+        }
+        runCatching {
+            val finishInput =
+                imsClass.getDeclaredMethod("onFinishInputView", Boolean::class.javaPrimitiveType)
+            handles +=
+                module.hook(finishInput).intercept { chain ->
+                    val result = chain.proceed()
+                    markHidden()
+                    result
+                }
+        }
+        runCatching {
+            val hideWindow = imsClass.getDeclaredMethod("hideWindow")
+            handles +=
+                module.hook(hideWindow).intercept { chain ->
+                    val result = chain.proceed()
+                    markHidden()
+                    result
+                }
+        }
+        // ホットリロード時点で既にキーボード非表示なら初回1回だけ遅延解放を予約する。
         main.post {
-            if (!retired && !visible && !PlatformGraphicsTrim.hasVisibleWindow()) {
+            if (!retired && !visible) {
                 main.removeCallbacks(trimTask)
                 main.postDelayed(trimTask, TRIM_DELAY_MS)
             }

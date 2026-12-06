@@ -42,6 +42,7 @@ class HookEntry : XposedModule() {
     private var storeState: Array<*>? = null
 
     override fun onPackageReady(param: PackageReadyParam) {
+        NativeHeapPurge.configure(moduleApplicationInfo)
         Log.i(
             "AppBatteryTools",
             "PackageReady ${param.packageName}; build=${BuildConfig.VERSION_CODE}",
@@ -123,6 +124,7 @@ class HookEntry : XposedModule() {
         }
 
     override fun onHotReloaded(param: HotReloadedParam) {
+        NativeHeapPurge.configure(moduleApplicationInfo)
         val saved = param.savedInstanceState
         val handoff = saved as? Array<*>
         val context = requireNotNull((handoff?.getOrNull(0) ?: saved) as? Context)

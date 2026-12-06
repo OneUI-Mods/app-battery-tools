@@ -109,6 +109,8 @@ internal object PlatformGraphicsTrim {
         } else {
             trimMemoryMethod?.invoke(null, ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
         }
+        // 解放済みScudoネイティブヒープの空きプールもOSへ即時返却する。
+        runCatching { NativeHeapPurge.purge() }
     }
 }
 
@@ -201,17 +203,22 @@ internal class BackgroundGraphicsTrimHooks(
     }
 
     /** オーバーレイウィンドウの非表示化・削除イベントをフックし、バックグラウンド回収を予約する。 */
-    @SuppressLint("BlockedPrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi", "PrivateApi")
+    @SuppressLint(
+        "BlockedPrivateApi",
+        "DiscouragedPrivateApi",
+        "SoonBlockedPrivateApi",
+        "PrivateApi",
+    )
     private fun installWindowVisibilityHooks() {
         runCatching {
             val viewRootClass = Class.forName("android.view.ViewRootImpl")
-            val visibilityMethod =
-                runCatching {
-                    viewRootClass.getDeclaredMethod(
-                        "handleAppVisibility",
-                        Boolean::class.javaPrimitiveType,
-                    )
-                }.getOrElse {
+            val visibilityMethod = runCatching {
+                viewRootClass.getDeclaredMethod(
+                    "handleAppVisibility",
+                    Boolean::class.javaPrimitiveType,
+                )
+            }
+                .getOrElse {
                     viewRootClass.getDeclaredMethod(
                         "dispatchAppVisibility",
                         Boolean::class.javaPrimitiveType,
@@ -224,7 +231,9 @@ internal class BackgroundGraphicsTrimHooks(
                     if (visible == true) {
                         main.removeCallbacks(trimTask)
                     } else if (visible == false) {
-                        main.post { scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS) }
+                        main.post {
+                            scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS)
+                        }
                     }
                     result
                 }
@@ -270,8 +279,10 @@ internal class IslandGraphicsTrimHooks(
     private val trimTask = Runnable {
         if (retired) return@Runnable
         try {
-            // 可視ピルの描画コンテキストは維持したまま、解放可能なスクラッチGPUテクスチャだけを回収する。
-            if (PlatformGraphicsTrim.trimCaches()) {
+            // 可視ピルの描画コンテキストは維持したまま、解放可能なスクラッチGPUテクスチャと未使用ネイティブヒープを回収する。
+            val trimmed = PlatformGraphicsTrim.trimCaches()
+            val purged = runCatching { NativeHeapPurge.purge() }.getOrDefault(false)
+            if (trimmed || purged) {
                 changed()
             }
         } catch (error: Exception) {

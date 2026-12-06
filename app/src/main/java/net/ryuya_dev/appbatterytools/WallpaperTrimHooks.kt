@@ -11,8 +11,8 @@ import io.github.libxposed.api.XposedInterface.HookHandle
 /**
  * ライブ壁紙プロセスの不要なGPUキャッシュを回収するフック。
  * - すべてのエンジンが非表示になった4秒後に TRIM_MEMORY_COMPLETE でGPUコンテキストを解放する。
- * - 表示中でも描画完了（unlockCanvasAndPost）または再表示から5秒間静止した場合に
- *   CACHE_TRIM_RESOURCES で解放可能なGPUスクラッチ／ステンシルのみ回収し、表示中テクスチャは維持する。
+ * - 表示中でも描画完了（unlockCanvasAndPost）または再表示から5秒間静止した場合に CACHE_TRIM_RESOURCES
+ *   で解放可能なGPUスクラッチ／ステンシルのみ回収し、表示中テクスチャは維持する。
  */
 @android.annotation.SuppressLint(
     "BlockedPrivateApi",
@@ -30,38 +30,40 @@ internal class WallpaperTrimHooks(
 
     private val trim = Runnable {
         if (hidden.isEmpty()) return@Runnable
-        // 全エンジンが非表示の間のみ実行し、プロセス内のGPUキャッシュを全面回収する。
+        // 全エンジンが非表示の間のみ実行し、プロセス内のGPUキャッシュと未使用ネイティブヒープを全面回収する。
         trimMemory.invoke(null, ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+        runCatching { NativeHeapPurge.purge() }
         if (++trimmed == 1) report("active", null, 1)
     }
 
     private val idleScratchTrim = Runnable {
         if (engines.isNotEmpty() && hidden.size >= engines.size) return@Runnable
-        // アクティブな壁紙テクスチャを残し、解放可能なGPUスクラッチのみ回収する。
+        // アクティブな壁紙テクスチャを残し、解放可能なGPUスクラッチと未使用ネイティブヒープのみ回収する。
         val method = trimCaches ?: return@Runnable
         val level = cacheTrimResources ?: return@Runnable
         runCatching { method.invoke(null, level) }
+        runCatching { NativeHeapPurge.purge() }
         if (++trimmed == 1) report("active", null, 1)
     }
 
     private val rendererClass = Class.forName("android.graphics.HardwareRenderer")
     private val trimMemory =
+        rendererClass.getDeclaredMethod("trimMemory", Int::class.javaPrimitiveType).apply {
+            isAccessible = true
+        }
+    private val trimCaches = runCatching {
+        rendererClass.getDeclaredMethod("trimCaches", Int::class.javaPrimitiveType).apply {
+            isAccessible = true
+        }
+    }
+        .getOrNull()
+    private val cacheTrimResources = runCatching {
         rendererClass
-            .getDeclaredMethod("trimMemory", Int::class.javaPrimitiveType)
+            .getDeclaredField("CACHE_TRIM_RESOURCES")
             .apply { isAccessible = true }
-    private val trimCaches =
-        runCatching {
-            rendererClass
-                .getDeclaredMethod("trimCaches", Int::class.javaPrimitiveType)
-                .apply { isAccessible = true }
-        }.getOrNull()
-    private val cacheTrimResources =
-        runCatching {
-            rendererClass
-                .getDeclaredField("CACHE_TRIM_RESOURCES")
-                .apply { isAccessible = true }
-                .getInt(null)
-        }.getOrNull()
+            .getInt(null)
+    }
+        .getOrNull()
     private val engines = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Any, Boolean>())
 
     fun install() {

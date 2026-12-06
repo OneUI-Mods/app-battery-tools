@@ -41,6 +41,7 @@ object Targets {
     const val YOUTUBE = "com.google.android.youtube"
     const val RAINCORD = "dev.raincord.app"
     const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
+    const val SMARTCAPTURE = "com.samsung.android.app.smartcapture"
     const val GALAXY_STORE = "com.sec.android.app.samsungapps"
     const val STORE_BANNER = "store_banner"
     val all =
@@ -214,6 +215,14 @@ object Targets {
                 BackgroundGraphicsTrimPolicy.RULE,
                 R.string.bg_gpu_trim_detail,
                 listOf(Option("google_app_bg_gpu_trim", R.string.bg_gpu_trim)),
+            ),
+            Target(
+                SMARTCAPTURE,
+                "Samsung Capture",
+                "",
+                BackgroundGraphicsTrimPolicy.RULE,
+                R.string.bg_gpu_trim_detail,
+                listOf(Option("smartcapture_bg_gpu_trim", R.string.bg_gpu_trim)),
             ),
             Target(
                 WALLPAPER,
