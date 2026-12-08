@@ -2,9 +2,9 @@
 
 Installation requires Android 15 (API 35) or later.
 
-[日本語](README.md) · English
+[日本語](README.md) · [English](README.en.md)
 
-A Vector / Xposed module that reduces unnecessary battery use in selected apps. Supports Android 15 through 17 with libxposed API 102.
+A Vector / Xposed module that reduces unnecessary battery and memory use in selected apps. Supports Android 15 through 17 with libxposed API 102.
 
 ## Automatic startup after boot
 
@@ -27,13 +27,14 @@ Hook initialization that needs settings or cached discovery results waits for th
 | Weathernews | Stop obsolete periodic timers when WxBeacon2 is disabled or its interval changes |
 | SmartThings | Return a dedicated lock when mDNS discovery startup is interrupted before cleanup takes ownership |
 | Tapo | Return the lock reference acquired by a Matter discovery call when startup fails synchronously |
-| Simeji | Disable the diagnostic SDK's ANR monitor registration that runs every 500 ms |
-| Multiple Picture Wallpaper | Release the wallpaper process's GPU caches after it stays hidden for 4 seconds |
-| Dynamic Island (mtisland) | Load app icons only while they are drawn to cut resident memory |
+| Simeji | Disable the diagnostic SDK's 500 ms ANR monitor registration, and release GPU, glyph, offscreen buffer, unused image caches, and free native heap after hiding the keyboard (including Insets-based IME transitions) |
+| Multiple Picture Wallpaper | Release GPU caches and free native heap after all engines stay hidden for 4 seconds, and trim purgeable GPU scratch and free native heap after 5 idle seconds while visible without disturbing active wallpaper textures |
+| Dynamic Island (mtisland) | Load app icons only when drawn, cap the image memory cache to 16 MB, and release idle GPU scratch buffers |
 | Galaxy Store | Stop home banner video and release its decoders when the store is hidden. Resume through the store’s normal playback path |
 | LANDrop | Release its discovery lock after confirming that the owning Flutter engine has stopped |
 | Continuity Service | Continue the remaining BLE stop requests even if some stop requests throw exceptions |
 | Digi Police | Suppress unnecessary positioning-service starts while area notifications are off, and release the service's receivers on shutdown |
+| Background GPU & native heap trim (LINE, Instagram, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Settings, MacroDroid, Samsung Email) | Free unreleased GPU textures, glyph caches, hidden rendering contexts, and free Scudo native heap 1.5 seconds after all windows leave the screen (Google also handles hidden overlay windows) |
 
 To avoid conflicting with Govee's startup protection, preparation begins only after the app finishes startup. Discovery already started before that point is affected from its next registration.
 
@@ -43,9 +44,19 @@ Active Link to Windows connections, notification synchronization, and file-trans
 
 The Weathernews correction takes effect on sensor-setting changes after hooks load. It does not recover timers whose references have already been lost. Simeji's affected diagnostic SDK can no longer create new ANR reports; typing, conversion, themes, and Android's own crash handling are unchanged.
 
-See the [0.5.0 implementation and validation record (Japanese)](docs/testing-0.5.0.md) for the current scope. There is no guaranteed battery-saving percentage.
+Background GPU and native heap trimming runs only when all windows of the target app are hidden. Background audio, Picture-in-Picture, notifications, and app state remain untouched. The 1.5-second delay allows cleanup to complete before Samsung's background freezer suspends the process. Apps incompatible with Xposed environments (such as KWGT and Rain) are excluded.
 
 LANDrop releases resources only after confirming shutdown of the engine owned by that screen, never during background transfer or discovery. The Continuity Service correction lets the original stop request run to completion.
+
+There is no guaranteed battery or memory reduction percentage. See the [0.5.0 implementation and validation record (Japanese)](docs/testing-0.5.0.md) for historical testing notes.
+
+## Zombie process detector and task killer
+
+The **Zombies** tab scans on demand for duplicate stale Shizuku/root helper services, orphaned helper services whose parent app has exited, and OS defunct (zombie) processes, and lets you stop them individually or all at once.
+
+- Runs only when you open or refresh the tab, with no background polling.
+- Core system daemons such as `system_server`, Shizuku, Sui, and Vector are always protected against accidental termination.
+- Requires root (`su`) access granted via KernelSU or a compatible root manager.
 
 ## Digi Police settings
 
@@ -57,11 +68,11 @@ The module prevents its positioning service from running when **Receive area not
 2. Open **Status** in App Battery Tools and confirm that discovery has completed.
 3. Restart the target apps. An OS restart is not required.
 
-The **Apps** tab contains a master switch and app-specific switches. Windows database sharing and client cleanup have separate switches. Changes take effect after restarting the affected app.
+The **Apps** tab contains a master switch and app-specific switches. Link to Windows database sharing and client cleanup, Simeji ANR polling and memory trim, and Dynamic Island options can each be toggled independently. Changes take effect after restarting the affected app.
 
 ## Background operation
 
-The module app has no resident service, periodic timer, alarm, or scheduled job. Hooks run inside the target apps. Initial discovery and Binder-metadata workers shut down their threads one second after becoming idle. Android may retain the process in its cache, but it performs no periodic monitoring.
+The module app has no resident service, periodic timer, alarm, or scheduled job. Hooks run inside the target apps. Initial discovery and Binder-metadata workers shut down their threads one second after becoming idle, and zombie process scans run only on demand. Android may retain the process in its cache, but it performs no periodic monitoring.
 
 DexKit results are stored only in this module's internal app data. Discovery runs on first use, after a target update, or after a discovery-rule change. Normal startup and hook callbacks do not scan all DEX files.
 
