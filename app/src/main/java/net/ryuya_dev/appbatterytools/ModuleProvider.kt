@@ -28,7 +28,8 @@ class ModuleProvider : ContentProvider() {
     private fun appContext() = checkNotNull(context)
 
     override fun onCreate(): Boolean {
-        Targets.all.forEach(::prepare)
+        // 起動直後のメインスレッド負荷を避けるため、26 ターゲットの初期化走査は非同期実行する。
+        worker.execute { Targets.all.forEach(::prepare) }
         return true
     }
 
@@ -64,21 +65,20 @@ class ModuleProvider : ContentProvider() {
                 if (target.packageName == Targets.SEAD) listOf(CameraWorkerDiscovery.FRAMEWORK)
                 else emptyList()
             val files = listOf(app.sourceDir) + app.splitSourceDirs.orEmpty() + platform
+            val fileSignatures = files.map { path ->
+                val file = File(path)
+                "$path:${file.length()}:${file.lastModified()}"
+            }
             Identity(
-                listOf(
-                        target.rule +
-                            if (target.packageName == Targets.SEAD)
-                                ":${android.os.Build.FINGERPRINT}"
-                            else "",
-                        info.longVersionCode,
-                        info.lastUpdateTime,
-                        target.certificate,
-                        files.joinToString("|") { path ->
-                            val file = File(path)
-                            "$path:${file.length()}:${file.lastModified()}"
-                        },
-                    )
-                    .joinToString("|"),
+                GenerationStore.buildGenerationKey(
+                    rule = target.rule,
+                    moduleVersionCode = BuildConfig.VERSION_CODE,
+                    fingerprint = android.os.Build.FINGERPRINT.orEmpty(),
+                    hostVersionCode = info.longVersionCode,
+                    lastUpdateTime = info.lastUpdateTime,
+                    certificate = target.certificate,
+                    fileSignatures = fileSignatures,
+                ),
                 app.sourceDir,
                 files,
             )
@@ -97,7 +97,7 @@ class ModuleProvider : ContentProvider() {
         val slot = slots.getValue(target.packageName)
         if (slot.result?.first == identity.generation || slot.pending.get()) return
         val cached = store(target).readExisting(identity.generation)
-        if (cached != null) {
+        if (cached != null && !GenerationStore.isRetryable(cached)) {
             slot.result = identity.generation to cached
             return
         }
@@ -147,6 +147,32 @@ class ModuleProvider : ContentProvider() {
             check(edit.commit())
             return Bundle.EMPTY
         }
+        if (method == "reset") {
+            require(uid == 0 || uid == Process.myUid())
+            val c = appContext()
+            val prefs = c.getSharedPreferences("settings", 0)
+            val currentEpoch = prefs.getLong(KEY_RESET_EPOCH, 0L)
+            val nextEpoch = maxOf(currentEpoch + 1L, System.currentTimeMillis())
+            check(prefs.edit().putLong(KEY_RESET_EPOCH, nextEpoch).commit())
+            val targetsToReset =
+                if (arg.isNullOrBlank()) Targets.all else listOf(checkNotNull(Targets.find(arg)))
+            for (target in targetsToReset) {
+                store(target).clear()
+                slots.getValue(target.packageName).result = null
+                val statePrefs = c.getSharedPreferences("status_${target.packageName}", 0)
+                if (statePrefs.getString("state", "") == "guard_blocked") {
+                    statePrefs
+                        .edit()
+                        .putString("state", "waiting")
+                        .putString("error", "")
+                        .putLong("updated", System.currentTimeMillis())
+                        .commit()
+                }
+            }
+            worker.execute { targetsToReset.forEach(::prepare) }
+            c.contentResolver.notifyChange(URI, null)
+            return Bundle().apply { putLong(KEY_RESET_EPOCH, nextEpoch) }
+        }
         val target = targetFor(arg)
         val c = appContext()
         val statePrefs = c.getSharedPreferences("status_${target.packageName}", 0)
@@ -167,6 +193,7 @@ class ModuleProvider : ContentProvider() {
                         "wifi_paused",
                         "wifi_active",
                         "cleanup_partial",
+                        "guard_blocked",
                     ),
             )
             val error = input.getString("error", "").orEmpty().take(200)
@@ -195,6 +222,7 @@ class ModuleProvider : ContentProvider() {
         val prefs = c.getSharedPreferences("settings", 0)
         return Bundle().apply {
             putBoolean("enabled", prefs.getBoolean("enabled", true))
+            putLong(KEY_RESET_EPOCH, prefs.getLong(KEY_RESET_EPOCH, 0L))
             target.options.forEach { putBoolean(it.key, prefs.getBoolean(it.key, true)) }
             putString(
                 "discovery",
@@ -238,6 +266,7 @@ class ModuleProvider : ContentProvider() {
     ): Int = throw UnsupportedOperationException()
 
     companion object {
+        const val KEY_RESET_EPOCH = "reset_epoch"
         val URI: Uri = Uri.parse("content://${Targets.AUTHORITY}")
     }
 }

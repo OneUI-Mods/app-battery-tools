@@ -9,7 +9,12 @@ import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
-/** One durable attempt per generation, including misses, interruption and corrupt results. */
+/**
+ * 世代ごとの探索結果を永続化するストア。
+ *
+ * 中断 (`interrupted`) は上限回数（最大 3 回）まで再探索を許可し、手動リセット時の `clear()` や 保存時の旧世代ファイル掃除 (`pruneExcept`)
+ * に対応する。
+ */
 class GenerationStore(private val directory: File) {
     data class Result(val state: String, val bindings: Map<String, String?> = emptyMap())
 
@@ -19,7 +24,7 @@ class GenerationStore(private val directory: File) {
     }
 
     private fun <T> locked(generation: String, block: (File) -> T): T {
-        // mkdirs can return false when another process just created the directory.
+        // 別プロセスが同時にディレクトリを作成した場合は mkdirs が false を返すことがある。
         check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) {
             "Cache directory unavailable"
         }
@@ -40,9 +45,14 @@ class GenerationStore(private val directory: File) {
 
     fun readOrExplore(generation: String, explore: () -> Map<String, String?>): Result =
         locked(generation) { file ->
-            if (file.exists()) return@locked read(file)
-            // Persist the claim before touching native code. An interrupted search is terminal.
-            write(file, Result("interrupted"))
+            var nextAttempt = 1
+            if (file.exists()) {
+                val existing = read(file)
+                if (!isRetryable(existing)) return@locked existing
+                nextAttempt = interruptedAttempts(existing) + 1
+            }
+            // ネイティブ探索の直前に試行回数を記録し、強制終了時の無限リトライを防ぐ。
+            write(file, Result("interrupted", mapOf(ATTEMPTS_KEY to nextAttempt.toString())))
             val result =
                 try {
                     Result("ready", explore())
@@ -52,8 +62,36 @@ class GenerationStore(private val directory: File) {
                     Result("native-unavailable")
                 }
             write(file, result)
+            pruneExcept(generation)
             result
         }
+
+    /** 同一ターゲットディレクトリ内の別世代キャッシュ（.bin / .lock / .tmp）を掃除する。 */
+    fun pruneExcept(generation: String) {
+        if (!directory.isDirectory) return
+        val keepKey = digest(generation)
+        val keepNames = setOf("$keepKey.bin", "$keepKey.lock", "$keepKey.bin.tmp")
+        val entries = directory.listFiles() ?: return
+        for (entry in entries) {
+            val name = entry.name
+            if (name in keepNames) continue
+            if (name.endsWith(".bin") || name.endsWith(".lock") || name.endsWith(".tmp")) {
+                runCatching { entry.delete() }
+            }
+        }
+    }
+
+    /** このターゲットに保存された全世代キャッシュ（failed / interrupted を含む）を削除する。 */
+    fun clear() {
+        if (!directory.isDirectory) return
+        val entries = directory.listFiles() ?: return
+        for (entry in entries) {
+            val name = entry.name
+            if (name.endsWith(".bin") || name.endsWith(".lock") || name.endsWith(".tmp")) {
+                runCatching { entry.delete() }
+            }
+        }
+    }
 
     private fun read(file: File): Result =
         try {
@@ -81,7 +119,44 @@ class GenerationStore(private val directory: File) {
     companion object {
         private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
         const val MAX_BYTES = 16 * 1024 * 1024
+        const val MAX_INTERRUPTED_ATTEMPTS = 3
+        internal const val ATTEMPTS_KEY = "__attempts"
         private const val MAGIC = 0x4f554431
+
+        /** 中断結果に記録された試行回数を返す（旧フォーマットの記録なし中断は 1 回扱い）。 */
+        fun interruptedAttempts(result: Result): Int {
+            if (result.state != "interrupted") return 0
+            return result.bindings[ATTEMPTS_KEY]?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        }
+
+        /** 上限回数未満の `interrupted` のみ再探索を許可する。 */
+        fun isRetryable(result: Result): Boolean =
+            result.state == "interrupted" && interruptedAttempts(result) < MAX_INTERRUPTED_ATTEMPTS
+
+        /**
+         * モジュール版・OS フィンガープリント・対象 APK 情報から一意な世代キーを生成する。
+         *
+         * 解析ルール定数の更新漏れがあってもモジュール更新や OS 更新で確実に再探索される。
+         */
+        fun buildGenerationKey(
+            rule: String,
+            moduleVersionCode: Int,
+            fingerprint: String,
+            hostVersionCode: Long,
+            lastUpdateTime: Long,
+            certificate: String,
+            fileSignatures: List<String>,
+        ): String =
+            listOf(
+                    rule,
+                    "mod=$moduleVersionCode",
+                    "fp=$fingerprint",
+                    hostVersionCode.toString(),
+                    lastUpdateTime.toString(),
+                    certificate,
+                    fileSignatures.joinToString("|"),
+                )
+                .joinToString("|")
 
         fun digest(value: String): String {
             return digestBytes(value.toByteArray(Charsets.UTF_8))

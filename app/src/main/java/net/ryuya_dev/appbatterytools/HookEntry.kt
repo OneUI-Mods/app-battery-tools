@@ -40,6 +40,8 @@ class HookEntry : XposedModule() {
     private var discoveryObserver: ContentObserver? = null
     private var storeHooks: GalaxyStoreHooks? = null
     private var storeState: Array<*>? = null
+    private var activeGuard: AppCrashGuard? = null
+    private var healthyRunnable: Runnable? = null
 
     override fun onPackageReady(param: PackageReadyParam) {
         NativeHeapPurge.configure(moduleApplicationInfo)
@@ -114,6 +116,8 @@ class HookEntry : XposedModule() {
             )
                 return@handOff false
             retired = true
+            cancelHealthyTimer()
+            activeGuard = null
             discoveryObserver?.let {
                 runCatching { context.contentResolver.unregisterContentObserver(it) }
                 discoveryObserver = null
@@ -234,12 +238,91 @@ class HookEntry : XposedModule() {
     private fun finishInstallation(context: Context) {
         initialized = true
         readyHost = context
+        scheduleHealthyConfirmation()
         onInstalled?.also { onInstalled = null }?.invoke()
     }
 
+    /** 起動から 15 秒間の安定稼働後にクラッシュガードの未完了状態を解除するタイマーを予約する。 */
+    private fun scheduleHealthyConfirmation() {
+        cancelHealthyTimer()
+        val guard = activeGuard ?: return
+        val pid = Process.myPid()
+        val task = Runnable {
+            healthyRunnable = null
+            if (retired) return@Runnable
+            runCatching { guard.healthy(pid) }
+                .onFailure { error ->
+                    Log.w(
+                        "AppBatteryTools",
+                        "Failed to mark CrashGuard healthy: ${error.javaClass.simpleName}",
+                    )
+                }
+        }
+        healthyRunnable = task
+        main.postDelayed(task, AppCrashGuard.HEALTHY_DELAY_MS)
+    }
+
+    /** ホットリロード時や再予約時に旧世代の 15 秒安定確認タイマーを解除する。 */
+    private fun cancelHealthyTimer() {
+        healthyRunnable?.let(main::removeCallbacks)
+        healthyRunnable = null
+    }
+
+    /** フック登録の中止（プロセス自体は生存）時に未完了フラグを取り下げる。 */
+    private fun disarmActiveGuard() {
+        cancelHealthyTimer()
+        val guard = activeGuard ?: return
+        activeGuard = null
+        runCatching { guard.disarm(Process.myPid()) }
+    }
+
+    /** 対象ホスト向け CrashGuard の判定を行い、フック登録の可否を返す。 */
+    private fun armCrashGuard(context: Context, config: Bundle): Boolean {
+        val guard = AppCrashGuard.forHost(context)
+        val resetEpoch = config.getLong(ModuleProvider.KEY_RESET_EPOCH, 0L)
+        val decision = runCatching {
+            guard.arm(
+                moduleVersion = BuildConfig.VERSION_CODE,
+                hostVersion = AppCrashGuard.hostVersionCode(context),
+                fingerprint = AppCrashGuard.currentFingerprint(),
+                resetEpoch = resetEpoch,
+                pid = Process.myPid(),
+            )
+        }
+            .getOrElse { error ->
+                Log.w(
+                    "AppBatteryTools",
+                    "CrashGuard storage unavailable: ${error.javaClass.simpleName}",
+                )
+                return true
+            }
+        if (!decision.allowed) {
+            activeGuard = null
+            report(context, "guard_blocked")
+            Log.w(
+                "AppBatteryTools",
+                "CrashGuard blocked hooks for ${context.packageName} crashes=${decision.crashes}",
+            )
+            return false
+        }
+        activeGuard = guard
+        return true
+    }
+
+    /** モジュール更新時の道連れ終了を防ぐため不安定クライアントで ModuleProvider を呼び出す。 */
+    private fun callModuleProvider(
+        context: Context,
+        method: String,
+        arg: String?,
+        extras: Bundle?,
+    ): Bundle? =
+        context.contentResolver.acquireUnstableContentProviderClient(ModuleProvider.URI)?.use {
+            client ->
+            client.call(method, arg, extras)
+        }
+
     private fun install(context: Context): Boolean {
-        val config =
-            context.contentResolver.call(ModuleProvider.URI, "settings", context.packageName, null)
+        val config = callModuleProvider(context, "settings", context.packageName, null)
         if (config == null || !config.getBoolean("ready")) {
             val pending =
                 config == null || DiscoveryReadiness.pending(config.getString("discovery"))
@@ -252,68 +335,99 @@ class HookEntry : XposedModule() {
                 report(context, "disabled")
                 return true
             }
-            check(config.getString("apk") == context.applicationInfo.sourceDir)
-            val hooks =
-                GalaxyStoreHooks(session, context, enabled, storeState) { state, error, count ->
-                    report(context, state, error, count)
-                }
-            hooks.install(config)
-            storeHooks = hooks
-            storeState = null
-            return true
+            if (!armCrashGuard(context, config)) return true
+            try {
+                check(config.getString("apk") == context.applicationInfo.sourceDir)
+                val hooks =
+                    GalaxyStoreHooks(session, context, enabled, storeState) { state, error, count ->
+                        report(context, state, error, count)
+                    }
+                hooks.install(config)
+                storeHooks = hooks
+                storeState = null
+                return true
+            } catch (error: Throwable) {
+                disarmActiveGuard()
+                throw error
+            }
         }
         if (!config.getBoolean("enabled")) {
             report(context, "disabled")
             return true
         }
-        if (context.packageName != Targets.DIGIPOLICE) {
-            check(config.getString("apk") == context.applicationInfo.sourceDir)
-            ExtraHooks(session, context) { state, error, count ->
-                    report(context, state, error, count)
-                }
-                .install(config)
+        val target = Targets.find(context.packageName)
+        if (target != null && target.options.none { config.getBoolean(it.key) }) {
+            report(context, "disabled")
             return true
+        }
+        if (context.packageName != Targets.DIGIPOLICE) {
+            if (!armCrashGuard(context, config)) return true
+            try {
+                check(config.getString("apk") == context.applicationInfo.sourceDir)
+                ExtraHooks(session, context) { state, error, count ->
+                        report(context, state, error, count)
+                    }
+                    .install(config)
+                return true
+            } catch (error: Throwable) {
+                disarmActiveGuard()
+                throw error
+            }
         }
         if (!config.getBoolean("digipolice")) {
             report(context, "disabled")
             return true
         }
+        if (!armCrashGuard(context, config)) return true
         val loader = context.classLoader
         fun type(key: String) = Class.forName(checkNotNull(config.getString(key)), false, loader)
-        val service = type("service")
-        check(Service::class.java.isAssignableFrom(service))
-        // The proof must belong to this exact installed APK, never a plugin with a similar name.
-        check(config.getString("apk") == context.applicationInfo.sourceDir)
-        val client = type("client")
-        val callback = type("callback")
-        val request =
-            Class.forName("com.google.android.gms.location.LocationRequest", false, loader)
-        val register =
-            client.getDeclaredMethod(
-                checkNotNull(config.getString("register")),
-                request,
-                callback,
-                Looper::class.java,
+        val service: Class<*>
+        val client: Class<*>
+        val callback: Class<*>
+        val register: java.lang.reflect.Method
+        val remove: java.lang.reflect.Method
+        val start: java.lang.reflect.Method
+        val destroy: java.lang.reflect.Method
+        try {
+            service = type("service")
+            check(Service::class.java.isAssignableFrom(service))
+            // The proof must belong to this exact installed APK, never a plugin with a similar
+            // name.
+            check(config.getString("apk") == context.applicationInfo.sourceDir)
+            client = type("client")
+            callback = type("callback")
+            val request =
+                Class.forName("com.google.android.gms.location.LocationRequest", false, loader)
+            register =
+                client.getDeclaredMethod(
+                    checkNotNull(config.getString("register")),
+                    request,
+                    callback,
+                    Looper::class.java,
+                )
+            remove = client.getDeclaredMethod(checkNotNull(config.getString("remove")), callback)
+            check(
+                register.returnType == remove.returnType &&
+                    register.returnType.name == config.getString("task"),
             )
-        val remove = client.getDeclaredMethod(checkNotNull(config.getString("remove")), callback)
-        check(
-            register.returnType == remove.returnType &&
-                register.returnType.name == config.getString("task"),
-        )
-        val start =
-            service.getDeclaredMethod(
-                "onStartCommand",
-                Intent::class.java,
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-            )
-        val destroy =
-            try {
-                service.getDeclaredMethod("onDestroy")
-            } catch (_: NoSuchMethodException) {
-                Service::class.java.getDeclaredMethod("onDestroy")
-            }
-        remove.isAccessible = true
+            start =
+                service.getDeclaredMethod(
+                    "onStartCommand",
+                    Intent::class.java,
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                )
+            destroy =
+                try {
+                    service.getDeclaredMethod("onDestroy")
+                } catch (_: NoSuchMethodException) {
+                    Service::class.java.getDeclaredMethod("onDestroy")
+                }
+            remove.isAccessible = true
+        } catch (error: Throwable) {
+            disarmActiveGuard()
+            throw error
+        }
         val owner = ThreadLocal<Any?>()
         var healthy = true
         val preferences =
@@ -459,6 +573,7 @@ class HookEntry : XposedModule() {
             areaSettingsListener?.let(preferences::unregisterOnSharedPreferenceChangeListener)
             areaSettingsListener = null
             main.removeCallbacks(stopDisabledService)
+            disarmActiveGuard()
             throw error
         }
         return true
@@ -471,8 +586,8 @@ class HookEntry : XposedModule() {
         released: Int? = null,
     ) {
         try {
-            context.contentResolver.call(
-                ModuleProvider.URI,
+            callModuleProvider(
+                context,
                 "report",
                 context.packageName,
                 Bundle().apply {

@@ -25,7 +25,11 @@
   <string name="state_restart">準備完了後に対象アプリを再起動してください</string>
   <string name="state_absent">対象アプリが未導入、または署名が未対応</string>
   <string name="state_unsupported">適用見送り・解析またはフックの照合に失敗</string>
+  <string name="state_guard_blocked">保護モードで停止中（連続クラッシュを検知・リセットで解除）</string>
   <string name="state_waiting">対象アプリの起動待ち</string>
+  <string name="reset_guard_and_cache">保護状態と解析キャッシュをリセット</string>
+  <string name="reset_guard_done">保護状態と解析キャッシュをリセットし、再探索を開始しました</string>
+  <string name="guard_blocked_summary">連続クラッシュ検知により次のアプリでフックを自動抑止中です: %1$s。原因解消後に下のリセットを押して対象アプリを再起動してください。</string>
   <string name="status_format">解析: %1$s
 フック: %2$s
 前回の解除要求: %3$d件

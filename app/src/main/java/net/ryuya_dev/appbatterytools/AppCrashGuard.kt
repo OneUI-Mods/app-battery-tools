@@ -1,0 +1,318 @@
+package net.ryuya_dev.appbatterytools
+
+import android.app.Application
+import android.content.Context
+import android.os.Build
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.nio.channels.FileChannel
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
+import java.util.Properties
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * 対象アプリ向けの軽量クラッシュガード。
+ *
+ * ホスト側の DE ストレージ専用サブディレクトリ配下にプロセス単位のプロパティファイルを排他ロック・ `fd.sync()`・原子リネームで永続化し、起動 15 秒以内に連続 3 回（600
+ * 秒窓内）異常終了した場合に 当該ホストでのフック登録を自動抑止する。
+ */
+internal class AppCrashGuard(
+    private val directory: File,
+    processName: String,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    data class Decision(
+        val allowed: Boolean,
+        val crashes: Int,
+        val blocked: Boolean,
+        val resetByUpdate: Boolean = false,
+    )
+
+    private data class Snapshot(
+        val moduleVersion: Int = -1,
+        val hostVersion: Long = -1L,
+        val fingerprint: String = "",
+        val resetEpoch: Long = -1L,
+        val pending: Boolean = false,
+        val pendingSince: Long = 0L,
+        val crashes: Int = 0,
+        val firstCrashAt: Long = 0L,
+        val blocked: Boolean = false,
+        val pid: Int = -1,
+    )
+
+    private val sanitizedProcess = sanitizeProcessName(processName)
+    private val stateFile = File(directory, "guard_${sanitizedProcess}.properties")
+    private val lockFile = File(directory, "guard_${sanitizedProcess}.lock")
+
+    /**
+     * 起動時の保護判定を行い、フック登録が許可される場合は `pending=true` を永続化する。
+     *
+     * モジュール版・ホスト版・OS フィンガープリント・手動リセット世代のいずれかが変化した場合は ブロック状態を自動解除する。
+     */
+    fun arm(
+        moduleVersion: Int,
+        hostVersion: Long,
+        fingerprint: String,
+        resetEpoch: Long,
+        pid: Int,
+    ): Decision = locked {
+        val now = clock()
+        val current = readSnapshot()
+        val sameGeneration =
+            current.moduleVersion == moduleVersion &&
+                current.hostVersion == hostVersion &&
+                current.fingerprint == fingerprint &&
+                current.resetEpoch == resetEpoch
+
+        if (!sameGeneration) {
+            val fresh =
+                Snapshot(
+                    moduleVersion = moduleVersion,
+                    hostVersion = hostVersion,
+                    fingerprint = fingerprint,
+                    resetEpoch = resetEpoch,
+                    pending = true,
+                    pendingSince = now,
+                    crashes = 0,
+                    firstCrashAt = 0L,
+                    blocked = false,
+                    pid = pid,
+                )
+            writeSnapshot(fresh)
+            return@locked Decision(
+                allowed = true,
+                crashes = 0,
+                blocked = false,
+                resetByUpdate = current.moduleVersion != -1,
+            )
+        }
+
+        if (current.blocked) {
+            return@locked Decision(
+                allowed = false,
+                crashes = current.crashes.coerceAtLeast(MAX_CRASHES),
+                blocked = true,
+            )
+        }
+
+        // 同一プロセスでのホットリロードや再初期化はクラッシュとして計上しない。
+        if (current.pid == pid) {
+            val refreshed = current.copy(pending = true, pendingSince = now)
+            writeSnapshot(refreshed)
+            return@locked Decision(
+                allowed = true,
+                crashes = refreshed.crashes,
+                blocked = false,
+            )
+        }
+
+        val previousUnfinishedInWindow =
+            current.pending &&
+                current.pendingSince > 0L &&
+                now >= current.pendingSince &&
+                (now - current.pendingSince) <= CRASH_WINDOW_MS
+
+        if (previousUnfinishedInWindow) {
+            val crashWindowActive =
+                current.crashes > 0 &&
+                    current.firstCrashAt > 0L &&
+                    now >= current.firstCrashAt &&
+                    (now - current.firstCrashAt) <= CRASH_WINDOW_MS
+            val nextCrashes =
+                if (crashWindowActive) (current.crashes + 1).coerceAtMost(MAX_CRASHES) else 1
+            val nextFirstCrashAt = if (crashWindowActive) current.firstCrashAt else now
+            val nextBlocked = nextCrashes >= MAX_CRASHES
+            val updated =
+                current.copy(
+                    pending = !nextBlocked,
+                    pendingSince = if (nextBlocked) 0L else now,
+                    crashes = nextCrashes,
+                    firstCrashAt = nextFirstCrashAt,
+                    blocked = nextBlocked,
+                    pid = pid,
+                )
+            writeSnapshot(updated)
+            return@locked Decision(
+                allowed = !nextBlocked,
+                crashes = nextCrashes,
+                blocked = nextBlocked,
+            )
+        }
+
+        val restarted =
+            current.copy(
+                pending = true,
+                pendingSince = now,
+                crashes = 0,
+                firstCrashAt = 0L,
+                blocked = false,
+                pid = pid,
+            )
+        writeSnapshot(restarted)
+        Decision(allowed = true, crashes = 0, blocked = false)
+    }
+
+    /** 起動から 15 秒間の安定稼働を確認した後に呼び出し、未完了フラグと連続クラッシュ回数を解除する。 */
+    fun healthy(pid: Int): Boolean = locked {
+        val current = readSnapshot()
+        if (current.pid != pid || current.blocked) return@locked false
+        val cleared =
+            current.copy(
+                pending = false,
+                pendingSince = 0L,
+                crashes = 0,
+                firstCrashAt = 0L,
+            )
+        writeSnapshot(cleared)
+        true
+    }
+
+    /** フック登録の中止（プロセス自体は生存）時に未完了フラグだけを取り下げる。 */
+    fun disarm(pid: Int): Boolean = locked {
+        val current = readSnapshot()
+        if (current.pid != pid || current.blocked || !current.pending) return@locked false
+        writeSnapshot(current.copy(pending = false, pendingSince = 0L))
+        true
+    }
+
+    private fun <T> locked(block: () -> T): T {
+        check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) {
+            "Guard directory unavailable"
+        }
+        val jvmLock = processLocks.computeIfAbsent(stateFile.absolutePath) { Any() }
+        return synchronized(jvmLock) {
+            FileChannel.open(
+                    lockFile.toPath(),
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.WRITE,
+                )
+                .use { channel -> channel.lock().use { block() } }
+        }
+    }
+
+    private fun readSnapshot(): Snapshot {
+        if (!stateFile.isFile) return Snapshot()
+        return try {
+            val props = Properties()
+            FileInputStream(stateFile).use { props.load(it) }
+            Snapshot(
+                moduleVersion = props.getProperty(KEY_MODULE_VERSION)?.toIntOrNull() ?: -1,
+                hostVersion = props.getProperty(KEY_HOST_VERSION)?.toLongOrNull() ?: -1L,
+                fingerprint = props.getProperty(KEY_FINGERPRINT).orEmpty(),
+                resetEpoch = props.getProperty(KEY_RESET_EPOCH)?.toLongOrNull() ?: -1L,
+                pending = props.getProperty(KEY_PENDING)?.toBooleanStrictOrNull() ?: false,
+                pendingSince = props.getProperty(KEY_PENDING_SINCE)?.toLongOrNull() ?: 0L,
+                crashes =
+                    (props.getProperty(KEY_CRASHES)?.toIntOrNull() ?: 0).coerceIn(0, MAX_CRASHES),
+                firstCrashAt = props.getProperty(KEY_FIRST_CRASH_AT)?.toLongOrNull() ?: 0L,
+                blocked = props.getProperty(KEY_BLOCKED)?.toBooleanStrictOrNull() ?: false,
+                pid = props.getProperty(KEY_PID)?.toIntOrNull() ?: -1,
+            )
+        } catch (_: Exception) {
+            // 破損ファイルは安全に初期状態へフォールバックする。
+            Snapshot()
+        }
+    }
+
+    private fun writeSnapshot(snapshot: Snapshot) {
+        val props =
+            Properties().apply {
+                setProperty(KEY_MODULE_VERSION, snapshot.moduleVersion.toString())
+                setProperty(KEY_HOST_VERSION, snapshot.hostVersion.toString())
+                setProperty(KEY_FINGERPRINT, snapshot.fingerprint)
+                setProperty(KEY_RESET_EPOCH, snapshot.resetEpoch.toString())
+                setProperty(KEY_PENDING, snapshot.pending.toString())
+                setProperty(KEY_PENDING_SINCE, snapshot.pendingSince.toString())
+                setProperty(KEY_CRASHES, snapshot.crashes.toString())
+                setProperty(KEY_FIRST_CRASH_AT, snapshot.firstCrashAt.toString())
+                setProperty(KEY_BLOCKED, snapshot.blocked.toString())
+                setProperty(KEY_PID, snapshot.pid.toString())
+            }
+        val pendingFile = File(directory, stateFile.name + ".tmp")
+        FileOutputStream(pendingFile).use { out ->
+            props.store(out, null)
+            out.flush()
+            out.fd.sync()
+        }
+        try {
+            Files.move(
+                pendingFile.toPath(),
+                stateFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(
+                pendingFile.toPath(),
+                stateFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        }
+    }
+
+    companion object {
+        const val GUARD_DIR_NAME = "appbatterytools_guard"
+        const val HEALTHY_DELAY_MS = 15_000L
+        const val CRASH_WINDOW_MS = 600_000L
+        const val MAX_CRASHES = 3
+
+        private const val KEY_MODULE_VERSION = "moduleVersion"
+        private const val KEY_HOST_VERSION = "hostVersion"
+        private const val KEY_FINGERPRINT = "fingerprint"
+        private const val KEY_RESET_EPOCH = "resetEpoch"
+        private const val KEY_PENDING = "pending"
+        private const val KEY_PENDING_SINCE = "pendingSince"
+        private const val KEY_CRASHES = "crashes"
+        private const val KEY_FIRST_CRASH_AT = "firstCrashAt"
+        private const val KEY_BLOCKED = "blocked"
+        private const val KEY_PID = "pid"
+
+        private val processLocks = ConcurrentHashMap<String, Any>()
+
+        /** ホストの DE ストレージ専用サブディレクトリ上にプロセス単位のガードを生成する。 */
+        fun forHost(context: Context): AppCrashGuard {
+            val deContext = context.createDeviceProtectedStorageContext()
+            val dir = File(deContext.filesDir, GUARD_DIR_NAME)
+            val process = runCatching {
+                Application.getProcessName()
+            }
+                .getOrNull()
+                .orEmpty()
+                .ifBlank {
+                    context.packageName
+                }
+            return AppCrashGuard(dir, process)
+        }
+
+        /** ホストアプリのバージョンコードを取得する（取得失敗時は -1L）。 */
+        fun hostVersionCode(context: Context): Long =
+            try {
+                context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+            } catch (_: Exception) {
+                -1L
+            }
+
+        /** 現在の OS フィンガープリントを返す。 */
+        fun currentFingerprint(): String = Build.FINGERPRINT.orEmpty()
+
+        /** ファイル名に安全なプロセス識別子へ正規化する。 */
+        internal fun sanitizeProcessName(processName: String): String {
+            val cleaned =
+                buildString(processName.length) {
+                    for (ch in processName) {
+                        if (ch.isLetterOrDigit() || ch == '.' || ch == '_' || ch == '-') {
+                            append(ch)
+                        } else {
+                            append('_')
+                        }
+                    }
+                }
+            return cleaned.ifBlank { "default" }.take(120)
+        }
+    }
+}

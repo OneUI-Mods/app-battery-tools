@@ -5,7 +5,7 @@ import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Executable
 import java.util.concurrent.locks.ReentrantReadWriteLock
 
-/** Keep a platform callback on its original generation, including chained hooks. */
+/** プラットフォームコールバックを元の世代に維持しつつ保護モードでフックする。 */
 internal class BatteryHookSession(private val framework: XposedInterface) {
     private val active = ReentrantReadWriteLock()
     private val readiness = ArrayList<() -> Boolean>()
@@ -16,18 +16,21 @@ internal class BatteryHookSession(private val framework: XposedInterface) {
 
     inner class Target(private val method: Executable) {
         fun intercept(callback: XposedInterface.Hooker): XposedInterface.HookHandle =
-            framework.hook(method).intercept { chain ->
-                if (retired) chain.proceed()
-                else {
-                    val lock = active.readLock()
-                    lock.lock()
-                    try {
-                        if (retired) chain.proceed() else callback.intercept(chain)
-                    } finally {
-                        lock.unlock()
+            framework
+                .hook(method)
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept { chain ->
+                    if (retired) chain.proceed()
+                    else {
+                        val lock = active.readLock()
+                        lock.lock()
+                        try {
+                            if (retired) chain.proceed() else callback.intercept(chain)
+                        } finally {
+                            lock.unlock()
+                        }
                     }
                 }
-            }
     }
 
     fun beforeRetirement(test: () -> Boolean) {

@@ -24,7 +24,11 @@
   <string name="state_restart">Restart this app after preparation</string>
   <string name="state_absent">Target missing or signer unsupported</string>
   <string name="state_unsupported">Not applied: analysis or hook check failed</string>
+  <string name="state_guard_blocked">Blocked by CrashGuard (repeated crashes detected; reset to re-enable)</string>
   <string name="state_waiting">Waiting for the target app</string>
+  <string name="reset_guard_and_cache">Reset CrashGuard &amp; analysis cache</string>
+  <string name="reset_guard_done">CrashGuard and analysis cache cleared; re-running discovery</string>
+  <string name="guard_blocked_summary">CrashGuard is currently blocking hooks for: %1$s. Tap Reset below after updating or troubleshooting.</string>
   <string name="status_format">Analysis: %1$s
 Hook: %2$s
 Last cleanup: %3$d callbacks

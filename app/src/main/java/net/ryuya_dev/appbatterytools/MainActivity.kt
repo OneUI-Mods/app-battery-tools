@@ -5,7 +5,9 @@ import android.database.ContentObserver
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.LinearLayout
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
@@ -18,6 +20,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var zombieTab: ZombieTabController
     private var zombieTabIndex = -1
     private val statuses = linkedMapOf<String, MaterialTextView>()
+    private var guardBannerCard: View? = null
+    private var guardBannerText: MaterialTextView? = null
     private val settings by lazy { getSharedPreferences("settings", 0) }
     private val statusEvents =
         object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -66,6 +70,34 @@ class MainActivity : AppCompatActivity() {
             },
             LinearLayout.LayoutParams(-1, -2),
         )
+        diagnostics.addView(
+            MaterialButton(
+                    this,
+                    null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle,
+                )
+                .apply {
+                    setText(R.string.reset_guard_and_cache)
+                    minHeight = (48 * resources.displayMetrics.density).toInt()
+                    setOnClickListener { resetGuardAndCache() }
+                },
+            LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = (8 * resources.displayMetrics.density).toInt()
+            },
+        )
+        val bannerBox = Ui.card(diagnostics, hero = true)
+        guardBannerCard = bannerBox.parent as? View
+        guardBannerCard?.visibility = View.GONE
+        guardBannerText =
+            Ui.text(this, "").apply {
+                setTextColor(
+                    MaterialColors.getColor(
+                        this,
+                        com.google.android.material.R.attr.colorOnPrimaryContainer,
+                    ),
+                )
+            }
+        bannerBox.addView(guardBannerText)
         for (target in Targets.all) {
             Ui.section(diagnostics, targetTitle(target))
             val panel = Ui.card(diagnostics)
@@ -205,11 +237,23 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
     }
 
+    /** 保護状態（reset_epoch）と全ターゲットの解析キャッシュを手動リセットして再探索を開始する。 */
+    private fun resetGuardAndCache() {
+        runCatching { contentResolver.call(ModuleProvider.URI, "reset", null, null) }
+            .onSuccess {
+                Toast.makeText(this, R.string.reset_guard_done, Toast.LENGTH_SHORT).show()
+                refresh()
+            }
+    }
+
     private fun refresh() {
+        val blockedTargets = mutableListOf<String>()
         for (target in Targets.all) {
             val result =
                 contentResolver.call(ModuleProvider.URI, "status", target.packageName, null)
             val status = statuses.getValue(target.packageName)
+            val hostState = result?.getString("hostState")
+            if (hostState == "guard_blocked") blockedTargets += targetTitle(target)
             fun state(value: String?) =
                 getString(
                     when (value) {
@@ -226,6 +270,7 @@ class MainActivity : AppCompatActivity() {
                         "disabled" -> R.string.state_disabled
                         "not_ready" -> R.string.state_restart
                         "not_installed_or_untrusted" -> R.string.state_absent
+                        "guard_blocked" -> R.string.state_guard_blocked
                         "error",
                         "failed",
                         "native-unavailable",
@@ -239,7 +284,7 @@ class MainActivity : AppCompatActivity() {
                     getString(
                         R.string.status_format,
                         state(result?.getString("discovery")),
-                        state(result?.getString("hostState")),
+                        state(hostState),
                         result?.getInt("released") ?: 0,
                         result?.getString("error").orEmpty(),
                     )
@@ -248,7 +293,7 @@ class MainActivity : AppCompatActivity() {
                     getString(
                         R.string.extra_status_format,
                         state(result?.getString("discovery")),
-                        state(result?.getString("hostState")),
+                        state(hostState),
                         result?.getString("error").orEmpty(),
                     )
             if (target.packageName == Targets.DIGIPOLICE && result?.getBoolean("ready") == true) {
@@ -259,6 +304,17 @@ class MainActivity : AppCompatActivity() {
                             else R.string.flag_unreviewed,
                         ),
                 )
+            }
+        }
+        val banner = guardBannerCard
+        val bannerText = guardBannerText
+        if (banner != null && bannerText != null) {
+            if (blockedTargets.isNotEmpty()) {
+                bannerText.text =
+                    getString(R.string.guard_blocked_summary, blockedTargets.joinToString(", "))
+                banner.visibility = View.VISIBLE
+            } else {
+                banner.visibility = View.GONE
             }
         }
     }
