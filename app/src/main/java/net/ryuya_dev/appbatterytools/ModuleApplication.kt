@@ -2,11 +2,16 @@ package net.ryuya_dev.appbatterytools
 
 import android.app.Application
 import com.google.android.material.color.DynamicColors
+import com.google.android.material.color.DynamicColorsOptions
 
 class ModuleApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        DynamicColors.applyToActivitiesIfAvailable(this)
+        val options =
+            DynamicColorsOptions.Builder()
+                .setPrecondition { _, _ -> isMaterialYouEnabled(this) }
+                .build()
+        DynamicColors.applyToActivitiesIfAvailable(this, options)
         ConfigurationAccess.grant(this)
         FrameworkServiceConnection.register(this)
     }

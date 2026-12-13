@@ -142,6 +142,7 @@ class MainActivity : AppCompatActivity() {
 
         val about = tabs.page(R.string.tab_about)
         Ui.section(about, getString(R.string.tab_about), first = true)
+        addMaterialYouCard(about)
         val startup = Ui.card(about)
         startup.addView(
             MaterialSwitch(this).apply {
