@@ -1,10 +1,12 @@
 # App Battery Tools
 
-Installation requires Android 15 (API 35) or later.
+Installation requires an `arm64-v8a` device running Android 15 (API 35) or later.
 
 [日本語](README.md) · [English](README.en.md)
 
-A Vector / Xposed module that reduces unnecessary battery and memory use in selected apps. Supports Android 15 through 17 with libxposed API 102.
+A Vector / Xposed module that reduces unnecessary battery and memory use in selected apps. App Battery Tools v0.9.10 supports Android 15 through 17 (targetSdk 37) with libxposed API 102.
+
+You can install or update the stable release through [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) or [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest).
 
 ## Automatic startup after boot
 
@@ -64,25 +66,41 @@ The module prevents its positioning service from running when **Receive area not
 
 ## Setup
 
-1. Install the release APK. Enable the module in Vector and enable the scopes of the apps you want to use it with.
+1. Install the stable release. Enable the module in Vector and enable the scopes of the apps you want to use it with.
 2. Open **Status** in App Battery Tools and confirm that discovery has completed.
 3. Restart the target apps. An OS restart is not required.
 
 The **Apps** tab contains a master switch and app-specific switches. Link to Windows database sharing and client cleanup, Simeji ANR polling and memory trim, and Dynamic Island options can each be toggled independently. Changes take effect after restarting the affected app.
 
+### Crash protection (CrashGuard)
+
+If a target app repeatedly crashes shortly after launch, CrashGuard (`AppCrashGuard`) automatically blocks hook registration in the affected process. The **Status** tab lists the apps whose hooks are blocked.
+
+Once you have resolved the cause, tap **Reset CrashGuard & analysis cache** in **Status** to clear the protection state and DexKit analysis cache for all target apps and start discovery again. Wait for analysis to finish, then restart the previously blocked apps.
+
+When the module version, target app version, or OS build changes, CrashGuard automatically resets the affected protection state on the next launch.
+
+### Appearance and licenses
+
+The settings screen uses Material 3. On supported devices, turn **Material You** on in **About** to match your wallpaper with Dynamic Color, or turn it off to use the default blue theme. Changes take effect immediately. Other devices use the default blue theme.
+
+Open **Open-source licenses** in **About** to see the app itself and its open-source libraries in a single full-screen list. You can search by name, license, ID, or version and open any entry to copy the license text.
+
 ## Background operation
 
 The module app has no resident service, periodic timer, alarm, or scheduled job. Hooks run inside the target apps. Initial discovery and Binder-metadata workers shut down their threads one second after becoming idle, and zombie process scans run only on demand. Android may retain the process in its cache, but it performs no periodic monitoring.
 
-DexKit results are stored only in this module's internal app data. Discovery runs on first use, after a target update, or after a discovery-rule change. Normal startup and hook callbacks do not scan all DEX files.
+DexKit results for each target app, including results with no matches, are stored only in the module's private data. Discovery runs on first use and repeats after a module, target app, or OS update, a discovery rule change, or a manual reset. If discovery is interrupted, the module makes up to three attempts in total. Normal startup and hook callbacks do not scan all DEX files.
 
 ## Compatibility and limitations
+
+To reduce APK size, the release build uses R8 code shrinking and resource shrinking, supports only the `arm64-v8a` ABI, and includes only Japanese and English language resources.
 
 The Digi Police paths were checked against version 3.7.0. DexKit validates the types, meaning, and uniqueness of Java service and location registration/cleanup matches. The settings are implemented in Dart, so the off-state check is enabled only for verified AOT versions. If the settings model changes, start suppression is skipped and the status screen explains this. Stale settings are not used to suppress required notifications.
 
 The benefit depends on how long unnecessary positioning would otherwise have run. A uniform reduction percentage is not guaranteed.
 
-Source: [OneUI-Mods/app-battery-tools](https://github.com/OneUI-Mods/app-battery-tools). Library-specific licenses are available under **About** in the app.
+The source code is available at [OneUI-Mods/app-battery-tools](https://github.com/OneUI-Mods/app-battery-tools).
 
 Developer information: [Development (Japanese)](docs/development.md), [Releasing (Japanese)](docs/releasing.md), and the [investigation index](docs/investigation/README.en.md).
 
