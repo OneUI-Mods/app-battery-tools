@@ -1,6 +1,8 @@
 package net.ryuya_dev.appbatterytools
 
+import android.app.ActivityManager
 import android.app.Application
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import java.io.File
@@ -17,14 +19,22 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * 対象アプリ向けの軽量クラッシュガード。
  *
- * ホスト側の DE ストレージ専用サブディレクトリ配下にプロセス単位のプロパティファイルを排他ロック・ `fd.sync()`・原子リネームで永続化し、起動 15 秒以内に連続 3 回（600
- * 秒窓内）異常終了した場合に 当該ホストでのフック登録を自動抑止する。
+ * ホスト側の DE ストレージにプロセス単位で状態を保存し、600 秒以内にクラッシュを 3 回検出した場合にフック登録を抑止する。
+ * 前回の終了理由が不明な場合は、起動後の安定確認が済んでいるかで判定する。
  */
 internal class AppCrashGuard(
     private val directory: File,
     processName: String,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    /** ApplicationExitInfo のテスト可能な軽量表現。 */
+    internal data class ExitRecord(
+        val pid: Int,
+        val reason: Int,
+        val importance: Int,
+        val timestampMs: Long,
+    )
+
     data class Decision(
         val allowed: Boolean,
         val crashes: Int,
@@ -43,6 +53,7 @@ internal class AppCrashGuard(
         val firstCrashAt: Long = 0L,
         val blocked: Boolean = false,
         val pid: Int = -1,
+        val lastExitTimestamp: Long = 0L,
     )
 
     private val sanitizedProcess = sanitizeProcessName(processName)
@@ -60,6 +71,7 @@ internal class AppCrashGuard(
         fingerprint: String,
         resetEpoch: Long,
         pid: Int,
+        exits: List<ExitRecord> = emptyList(),
     ): Decision = locked {
         val now = clock()
         val current = readSnapshot()
@@ -82,6 +94,7 @@ internal class AppCrashGuard(
                     firstCrashAt = 0L,
                     blocked = false,
                     pid = pid,
+                    lastExitTimestamp = exits.maxOfOrNull { it.timestampMs } ?: 0L,
                 )
             writeSnapshot(fresh)
             return@locked Decision(
@@ -111,21 +124,39 @@ internal class AppCrashGuard(
             )
         }
 
+        // パッケージ全体の履歴から、前回の PID に対応する未処理の最新記録だけを判定する。
+        val newerExits = exits.filter { it.timestampMs > current.lastExitTimestamp }
+        val updatedExitTimestamp =
+            maxOf(current.lastExitTimestamp, newerExits.maxOfOrNull { it.timestampMs } ?: 0L)
+        val previousExit =
+            if (current.pid > 0) {
+                newerExits.filter { it.pid == current.pid }.maxByOrNull { it.timestampMs }
+            } else null
         val previousUnfinishedInWindow =
             current.pending &&
                 current.pendingSince > 0L &&
                 now >= current.pendingSince &&
                 (now - current.pendingSince) <= CRASH_WINDOW_MS
 
-        if (previousUnfinishedInWindow) {
-            val crashWindowActive =
-                current.crashes > 0 &&
-                    current.firstCrashAt > 0L &&
-                    now >= current.firstCrashAt &&
-                    (now - current.firstCrashAt) <= CRASH_WINDOW_MS
+        val crashWindowActive =
+            current.crashes > 0 &&
+                current.firstCrashAt > 0L &&
+                now >= current.firstCrashAt &&
+                (now - current.firstCrashAt) <= CRASH_WINDOW_MS
+        val benignExit = previousExit != null && isBenignExit(previousExit)
+        val crashEventTime = previousExit?.timestampMs?.takeIf { it in 1L..now } ?: now
+        val countCrash =
+            when {
+                previousExit != null && isCrashExit(previousExit) ->
+                    now - crashEventTime <= CRASH_WINDOW_MS
+                benignExit -> false
+                else -> previousUnfinishedInWindow
+            }
+
+        if (countCrash) {
             val nextCrashes =
                 if (crashWindowActive) (current.crashes + 1).coerceAtMost(MAX_CRASHES) else 1
-            val nextFirstCrashAt = if (crashWindowActive) current.firstCrashAt else now
+            val nextFirstCrashAt = if (crashWindowActive) current.firstCrashAt else crashEventTime
             val nextBlocked = nextCrashes >= MAX_CRASHES
             val updated =
                 current.copy(
@@ -135,6 +166,7 @@ internal class AppCrashGuard(
                     firstCrashAt = nextFirstCrashAt,
                     blocked = nextBlocked,
                     pid = pid,
+                    lastExitTimestamp = updatedExitTimestamp,
                 )
             writeSnapshot(updated)
             return@locked Decision(
@@ -144,17 +176,20 @@ internal class AppCrashGuard(
             )
         }
 
+        // OS による回収などは、時間窓内の実クラッシュの履歴を消さない。
+        val keepCrashes = benignExit && crashWindowActive
         val restarted =
             current.copy(
                 pending = true,
                 pendingSince = now,
-                crashes = 0,
-                firstCrashAt = 0L,
+                crashes = if (keepCrashes) current.crashes else 0,
+                firstCrashAt = if (keepCrashes) current.firstCrashAt else 0L,
                 blocked = false,
                 pid = pid,
+                lastExitTimestamp = updatedExitTimestamp,
             )
         writeSnapshot(restarted)
-        Decision(allowed = true, crashes = 0, blocked = false)
+        Decision(allowed = true, crashes = restarted.crashes, blocked = false)
     }
 
     /** 起動から 15 秒間の安定稼働を確認した後に呼び出し、未完了フラグと連続クラッシュ回数を解除する。 */
@@ -212,6 +247,8 @@ internal class AppCrashGuard(
                 firstCrashAt = props.getProperty(KEY_FIRST_CRASH_AT)?.toLongOrNull() ?: 0L,
                 blocked = props.getProperty(KEY_BLOCKED)?.toBooleanStrictOrNull() ?: false,
                 pid = props.getProperty(KEY_PID)?.toIntOrNull() ?: -1,
+                lastExitTimestamp =
+                    props.getProperty(KEY_LAST_EXIT_TIMESTAMP)?.toLongOrNull() ?: 0L,
             )
         } catch (_: Exception) {
             // 破損ファイルは安全に初期状態へフォールバックする。
@@ -232,6 +269,7 @@ internal class AppCrashGuard(
                 setProperty(KEY_FIRST_CRASH_AT, snapshot.firstCrashAt.toString())
                 setProperty(KEY_BLOCKED, snapshot.blocked.toString())
                 setProperty(KEY_PID, snapshot.pid.toString())
+                setProperty(KEY_LAST_EXIT_TIMESTAMP, snapshot.lastExitTimestamp.toString())
             }
         val pendingFile = File(directory, stateFile.name + ".tmp")
         FileOutputStream(pendingFile).use { out ->
@@ -271,8 +309,53 @@ internal class AppCrashGuard(
         private const val KEY_FIRST_CRASH_AT = "firstCrashAt"
         private const val KEY_BLOCKED = "blocked"
         private const val KEY_PID = "pid"
+        private const val KEY_LAST_EXIT_TIMESTAMP = "lastExitTimestamp"
 
         private val processLocks = ConcurrentHashMap<String, Any>()
+
+        /** ホストの終了履歴を取得する。取得できない場合は従来の未完了判定を使う。 */
+        fun collectExitRecords(context: Context): List<ExitRecord> = runCatching {
+            val manager =
+                context.getSystemService(ActivityManager::class.java) ?: return emptyList()
+            manager.getHistoricalProcessExitReasons(context.packageName, 0, 16).map { info ->
+                ExitRecord(
+                    pid = info.pid,
+                    reason = info.reason,
+                    importance = info.importance,
+                    timestampMs = info.timestamp,
+                )
+            }
+        }
+            .getOrDefault(emptyList())
+
+        internal fun isCrashExit(record: ExitRecord): Boolean =
+            when (record.reason) {
+                ApplicationExitInfo.REASON_CRASH,
+                ApplicationExitInfo.REASON_CRASH_NATIVE -> true
+                ApplicationExitInfo.REASON_ANR ->
+                    record.importance <=
+                        ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+                else -> false
+            }
+
+        internal fun isBenignExit(record: ExitRecord): Boolean =
+            when (record.reason) {
+                ApplicationExitInfo.REASON_EXIT_SELF,
+                ApplicationExitInfo.REASON_LOW_MEMORY,
+                ApplicationExitInfo.REASON_USER_REQUESTED,
+                ApplicationExitInfo.REASON_USER_STOPPED,
+                ApplicationExitInfo.REASON_DEPENDENCY_DIED,
+                ApplicationExitInfo.REASON_PERMISSION_CHANGE,
+                ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE,
+                ApplicationExitInfo.REASON_PACKAGE_UPDATED,
+                ApplicationExitInfo.REASON_OTHER,
+                ApplicationExitInfo.REASON_FREEZER,
+                ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> true
+                ApplicationExitInfo.REASON_ANR ->
+                    record.importance >
+                        ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+                else -> false
+            }
 
         /** ホストの DE ストレージ専用サブディレクトリ上にプロセス単位のガードを生成する。 */
         fun forHost(context: Context): AppCrashGuard {

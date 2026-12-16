@@ -1,7 +1,13 @@
 package net.ryuya_dev.appbatterytools
 
+import android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED
+import android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+import android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+import android.app.ApplicationExitInfo
 import java.io.File
 import java.nio.file.Files
+import java.util.Properties
+import net.ryuya_dev.appbatterytools.AppCrashGuard.ExitRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -166,5 +172,172 @@ class AppCrashGuardTest {
         val decision = guard.arm(45, 100L, "fp-1", 0L, pid = 8001)
         assertTrue(decision.allowed)
         assertEquals(0, decision.crashes)
+    }
+
+    @Test
+    fun repeatedBenignExitsBeforeHealthyNeverBlock() = withTempDir { dir ->
+        val reasons =
+            listOf(
+                ApplicationExitInfo.REASON_EXIT_SELF,
+                ApplicationExitInfo.REASON_LOW_MEMORY,
+                ApplicationExitInfo.REASON_USER_REQUESTED,
+                ApplicationExitInfo.REASON_USER_STOPPED,
+                ApplicationExitInfo.REASON_DEPENDENCY_DIED,
+                ApplicationExitInfo.REASON_PERMISSION_CHANGE,
+                ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE,
+                ApplicationExitInfo.REASON_PACKAGE_UPDATED,
+                ApplicationExitInfo.REASON_OTHER,
+                ApplicationExitInfo.REASON_FREEZER,
+                ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE,
+                ApplicationExitInfo.REASON_ANR,
+            )
+        for (reason in reasons) {
+            var now = 1_000_000L
+            val guard = AppCrashGuard(dir, "host_$reason") { now }
+            guard.arm(50, 100L, "fp", 0L, pid = 1001)
+            for (pid in 1001..1006) {
+                now += 5_000L
+                val exit = ExitRecord(pid, reason, IMPORTANCE_CACHED, now - 100L)
+                assertFalse(exit.toString(), AppCrashGuard.isCrashExit(exit))
+                assertTrue(exit.toString(), AppCrashGuard.isBenignExit(exit))
+                val decision = guard.arm(50, 100L, "fp", 0L, pid + 1, listOf(exit))
+                assertEquals(exit.toString(), AppCrashGuard.Decision(true, 0, false), decision)
+            }
+        }
+    }
+
+    @Test
+    fun runtimeCrashAfterHealthyStartsSequenceThatBlocksOnThirdCrash() = withTempDir { dir ->
+        val cases =
+            listOf(
+                ApplicationExitInfo.REASON_CRASH to IMPORTANCE_CACHED,
+                ApplicationExitInfo.REASON_CRASH_NATIVE to IMPORTANCE_CACHED,
+                ApplicationExitInfo.REASON_ANR to IMPORTANCE_FOREGROUND,
+                ApplicationExitInfo.REASON_ANR to IMPORTANCE_FOREGROUND_SERVICE,
+            )
+        for ((reason, importance) in cases) {
+            var now = 1_000_000L
+            val guard = AppCrashGuard(dir, "host_${reason}_$importance") { now }
+            guard.arm(50, 100L, "fp", 0L, pid = 2000)
+            now += AppCrashGuard.HEALTHY_DELAY_MS
+            assertTrue(guard.healthy(2000))
+            for (count in 1..3) {
+                now += 5_000L
+                val pid = 2000 + count
+                val exit = ExitRecord(pid - 1, reason, importance, now - 100L)
+                assertTrue(exit.toString(), AppCrashGuard.isCrashExit(exit))
+                assertFalse(exit.toString(), AppCrashGuard.isBenignExit(exit))
+                val decision = guard.arm(50, 100L, "fp", 0L, pid, listOf(exit))
+                assertEquals(
+                    exit.toString(),
+                    AppCrashGuard.Decision(count < 3, count, count == 3),
+                    decision,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun benignExitsPreserveOnlyRealCrashesWithinWindow() = withTempDir { dir ->
+        var now = 1_000_000L
+        var pid = 3000
+        val guard = AppCrashGuard(dir, "host") { now }
+        guard.arm(50, 100L, "fp", 0L, pid)
+
+        fun restart(reason: Int): AppCrashGuard.Decision {
+            now += 5_000L
+            val exit = ExitRecord(pid, reason, IMPORTANCE_CACHED, now - 100L)
+            pid++
+            return guard.arm(50, 100L, "fp", 0L, pid, listOf(exit))
+        }
+
+        assertEquals(1, restart(ApplicationExitInfo.REASON_CRASH).crashes)
+        assertEquals(1, restart(ApplicationExitInfo.REASON_OTHER).crashes)
+        assertEquals(1, restart(ApplicationExitInfo.REASON_USER_REQUESTED).crashes)
+        assertEquals(2, restart(ApplicationExitInfo.REASON_CRASH_NATIVE).crashes)
+        assertEquals(
+            AppCrashGuard.Decision(false, 3, true),
+            restart(ApplicationExitInfo.REASON_CRASH),
+        )
+    }
+
+    @Test
+    fun generationChangeIgnoresExistingHistoryEvenWhenPidIsReused() = withTempDir { dir ->
+        var now = 1_000_000L
+        val guard = AppCrashGuard(dir, "host") { now }
+        guard.arm(49, 100L, "fp", 0L, pid = 4000)
+        now += 5_000L
+        val history =
+            listOf(
+                ExitRecord(
+                    4001,
+                    ApplicationExitInfo.REASON_CRASH,
+                    IMPORTANCE_FOREGROUND,
+                    now - 100L,
+                ),
+                ExitRecord(
+                    4000,
+                    ApplicationExitInfo.REASON_CRASH_NATIVE,
+                    IMPORTANCE_CACHED,
+                    now - 200L,
+                ),
+            )
+        val reset = guard.arm(50, 100L, "fp", 0L, 4001, history)
+        assertTrue(reset.resetByUpdate)
+        assertEquals(0, reset.crashes)
+        val state = Properties()
+        File(dir, "guard_host.properties").inputStream().use { state.load(it) }
+        assertEquals((now - 100L).toString(), state.getProperty("lastExitTimestamp"))
+
+        // 安定確認後に同じ履歴を再取得しても、更新前の終了は計上しない。
+        now += AppCrashGuard.HEALTHY_DELAY_MS
+        assertTrue(guard.healthy(4001))
+        val restarted = AppCrashGuard(dir, "host") { now }
+        assertEquals(
+            AppCrashGuard.Decision(true, 0, false),
+            restarted.arm(50, 100L, "fp", 0L, 4002, history),
+        )
+    }
+
+    @Test
+    fun latestExitOfPreviousPidWinsAndBenignExitDoesNotExtendWindow() = withTempDir { dir ->
+        var now = 1_000_000L
+        val guard = AppCrashGuard(dir, "host") { now }
+        guard.arm(50, 100L, "fp", 0L, 5000)
+        val crashTime = now + 1_000L
+        now += 5_000L
+        val crash = ExitRecord(5000, ApplicationExitInfo.REASON_CRASH, IMPORTANCE_CACHED, crashTime)
+        assertEquals(1, guard.arm(50, 100L, "fp", 0L, 5001, listOf(crash)).crashes)
+        now = crashTime + AppCrashGuard.CRASH_WINDOW_MS
+        val history =
+            listOf(
+                crash.copy(pid = 5001, timestampMs = now - 300L),
+                ExitRecord(5001, ApplicationExitInfo.REASON_OTHER, IMPORTANCE_CACHED, now - 200L),
+                crash.copy(pid = 5999, timestampMs = now - 100L),
+            )
+        assertEquals(1, guard.arm(50, 100L, "fp", 0L, 5002, history).crashes)
+        now += 2L
+        val benign =
+            ExitRecord(5002, ApplicationExitInfo.REASON_FREEZER, IMPORTANCE_CACHED, now - 1L)
+        assertEquals(0, guard.arm(50, 100L, "fp", 0L, 5003, listOf(benign)).crashes)
+    }
+
+    @Test
+    fun unknownExitRequiresPendingAndStaleCrashDoesNotCount() = withTempDir { dir ->
+        var now = 1_000_000L
+        val guard = AppCrashGuard(dir, "host") { now }
+        guard.arm(50, 100L, "fp", 0L, 6000)
+        now += 5_000L
+        val unknown =
+            ExitRecord(6000, ApplicationExitInfo.REASON_UNKNOWN, IMPORTANCE_CACHED, now - 100L)
+        assertEquals(1, guard.arm(50, 100L, "fp", 0L, 6001, listOf(unknown)).crashes)
+        assertTrue(guard.disarm(6001))
+        now += 5_000L
+        val next = unknown.copy(pid = 6001, timestampMs = now - 100L)
+        assertEquals(0, guard.arm(50, 100L, "fp", 0L, 6002, listOf(next)).crashes)
+        val crash =
+            ExitRecord(6002, ApplicationExitInfo.REASON_CRASH, IMPORTANCE_CACHED, now + 100L)
+        now = crash.timestampMs + AppCrashGuard.CRASH_WINDOW_MS + 1L
+        assertEquals(0, guard.arm(50, 100L, "fp", 0L, 6003, listOf(crash)).crashes)
     }
 }

@@ -287,6 +287,7 @@ class HookEntry : XposedModule() {
                 fingerprint = AppCrashGuard.currentFingerprint(),
                 resetEpoch = resetEpoch,
                 pid = Process.myPid(),
+                exits = AppCrashGuard.collectExitRecords(context),
             )
         }
             .getOrElse { error ->
