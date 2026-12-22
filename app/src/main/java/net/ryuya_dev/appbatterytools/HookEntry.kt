@@ -24,7 +24,7 @@ import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
 import java.util.IdentityHashMap
 import net.ryuya_dev.appbatterytools.startup.FirstUnlockGate
 
-/** Only the area service owns cleanup. Original request parameters and results pass through. */
+/** 対象アプリの初期化とホットリロードを管理し、許可されたフックを登録する。 */
 class HookEntry : XposedModule() {
     private var areaSettingsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
     private var lifecyclePrepared = false
@@ -50,8 +50,7 @@ class HookEntry : XposedModule() {
             "PackageReady ${param.packageName}; build=${BuildConfig.VERSION_CODE}",
         )
         if (param.isFirstPackage && Targets.find(param.packageName) == null) {
-            // Scope is chosen in the framework. Processes without a supported app keep no module
-            // code.
+            // フレームワーク側のスコープに含まれていても、対象外のプロセスではモジュールを切り離す。
             detach()
             return
         }
@@ -65,9 +64,8 @@ class HookEntry : XposedModule() {
         if (lifecyclePrepared || Targets.find(param.packageName) == null) return
         lifecyclePrepared = true
         if (param.packageName == Targets.GOVEE) {
-            // The protected bootstrap calls Application.attach reflectively for its real app.
-            // Do not intercept that bootstrap or Instrumentation. One queued callback runs
-            // after the synchronous application creation; it is not a polling loop.
+            // 保護された起動処理がリフレクションで Application.attach を呼ぶため、
+            // 起動処理と Instrumentation へのフックを避け、アプリ生成後に一度だけ確認する。
             Handler(Looper.getMainLooper()).post {
                 val ready = currentApplication()
                 if (ready?.baseContext != null && ready.packageName == Targets.GOVEE) {
@@ -88,8 +86,8 @@ class HookEntry : XposedModule() {
                 initialize(chain.args[0] as Context)
                 result
             }
-        // API 102 PackageReady can arrive after Application.attach. Instrumentation still owns
-        // the subsequent onCreate call, including for applications overriding onCreate.
+        // API 102 では Application.attach の後に PackageReady が届く場合がある。
+        // onCreate を上書きしたアプリでも、その呼び出しは Instrumentation を通る。
         session
             .hook(
                 Instrumentation::class
@@ -210,7 +208,7 @@ class HookEntry : XposedModule() {
     }
 
     private fun tryInstall(context: Context) {
-        // Permission results can arrive after another lifecycle event completed setup.
+        // 別の初期化経路で登録が完了した後に権限の応答が届く場合がある。
         if (retired || initialized) return
         if (install(context)) {
             discoveryObserver?.let(context.contentResolver::unregisterContentObserver)
@@ -227,7 +225,7 @@ class HookEntry : XposedModule() {
             }
         context.contentResolver.registerContentObserver(ModuleProvider.URI, false, observer)
         discoveryObserver = observer
-        // Covers discovery finishing between the first read and observer registration.
+        // 初回の読み取りから監視登録までの間に探索が完了した場合に備える。
         if (install(context)) {
             context.contentResolver.unregisterContentObserver(observer)
             discoveryObserver = null
@@ -238,6 +236,7 @@ class HookEntry : XposedModule() {
     private fun finishInstallation(context: Context) {
         initialized = true
         readyHost = context
+        session.scheduleAutoDeopt(context)
         scheduleHealthyConfirmation()
         onInstalled?.also { onInstalled = null }?.invoke()
     }
@@ -330,105 +329,90 @@ class HookEntry : XposedModule() {
             report(context, if (pending) "not_ready" else "unsupported")
             return !pending
         }
-        if (context.packageName == Targets.GALAXY_STORE) {
-            val enabled = config.getBoolean("enabled") && config.getBoolean(Targets.STORE_BANNER)
-            if (!enabled && storeState == null) {
-                report(context, "disabled")
-                return true
-            }
-            if (!armCrashGuard(context, config)) return true
-            try {
-                check(config.getString("apk") == context.applicationInfo.sourceDir)
-                val hooks =
-                    GalaxyStoreHooks(session, context, enabled, storeState) { state, error, count ->
-                        report(context, state, error, count)
-                    }
-                hooks.install(config)
-                storeHooks = hooks
-                storeState = null
-                return true
-            } catch (error: Throwable) {
-                disarmActiveGuard()
-                throw error
-            }
-        }
-        if (!config.getBoolean("enabled")) {
-            report(context, "disabled")
-            return true
-        }
-        val target = Targets.find(context.packageName)
-        if (target != null && target.options.none { config.getBoolean(it.key) }) {
-            report(context, "disabled")
-            return true
-        }
-        if (context.packageName != Targets.DIGIPOLICE) {
-            if (!armCrashGuard(context, config)) return true
-            try {
-                check(config.getString("apk") == context.applicationInfo.sourceDir)
-                ExtraHooks(session, context) { state, error, count ->
-                        report(context, state, error, count)
-                    }
-                    .install(config)
-                return true
-            } catch (error: Throwable) {
-                disarmActiveGuard()
-                throw error
-            }
-        }
-        if (!config.getBoolean("digipolice")) {
+        val enabled =
+            config.getBoolean("enabled") &&
+                when (context.packageName) {
+                    Targets.GALAXY_STORE -> config.getBoolean(Targets.STORE_BANNER)
+                    Targets.DIGIPOLICE -> config.getBoolean("digipolice")
+                    else ->
+                        Targets.find(context.packageName)?.options?.any {
+                            config.getBoolean(it.key)
+                        } == true
+                }
+        // Galaxy Store は無効化時も旧世代から引き継いだ状態を復元する。
+        val restoreStore = context.packageName == Targets.GALAXY_STORE && storeState != null
+        if (!enabled && !restoreStore) {
             report(context, "disabled")
             return true
         }
         if (!armCrashGuard(context, config)) return true
-        val loader = context.classLoader
-        fun type(key: String) = Class.forName(checkNotNull(config.getString(key)), false, loader)
-        val service: Class<*>
-        val client: Class<*>
-        val callback: Class<*>
-        val register: java.lang.reflect.Method
-        val remove: java.lang.reflect.Method
-        val start: java.lang.reflect.Method
-        val destroy: java.lang.reflect.Method
         try {
-            service = type("service")
-            check(Service::class.java.isAssignableFrom(service))
-            // The proof must belong to this exact installed APK, never a plugin with a similar
-            // name.
-            check(config.getString("apk") == context.applicationInfo.sourceDir)
-            client = type("client")
-            callback = type("callback")
-            val request =
-                Class.forName("com.google.android.gms.location.LocationRequest", false, loader)
-            register =
-                client.getDeclaredMethod(
-                    checkNotNull(config.getString("register")),
-                    request,
-                    callback,
-                    Looper::class.java,
-                )
-            remove = client.getDeclaredMethod(checkNotNull(config.getString("remove")), callback)
-            check(
-                register.returnType == remove.returnType &&
-                    register.returnType.name == config.getString("task"),
+            // 起動時のフックを除外し、ここから対象アプリのフックだけを記録する。
+            session.beginAutoDeopt(
+                context,
+                runCatching { moduleApplicationInfo }.getOrNull(),
+                BuildConfig.VERSION_CODE,
             )
-            start =
-                service.getDeclaredMethod(
-                    "onStartCommand",
-                    Intent::class.java,
-                    Int::class.javaPrimitiveType,
-                    Int::class.javaPrimitiveType,
-                )
-            destroy =
-                try {
-                    service.getDeclaredMethod("onDestroy")
-                } catch (_: NoSuchMethodException) {
-                    Service::class.java.getDeclaredMethod("onDestroy")
+            // 解析結果が現在インストールされている APK のものか確認する。
+            check(config.getString("apk") == context.applicationInfo.sourceDir)
+            fun reportHook(state: String, error: Throwable?, count: Int?) =
+                report(context, state, error, count)
+
+            when (context.packageName) {
+                Targets.GALAXY_STORE -> {
+                    val hooks =
+                        GalaxyStoreHooks(session, context, enabled, storeState, ::reportHook)
+                    hooks.install(config)
+                    storeHooks = hooks
+                    storeState = null
                 }
-            remove.isAccessible = true
+                Targets.DIGIPOLICE -> installDigiPolice(context, config)
+                else -> ExtraHooks(session, context, ::reportHook).install(config)
+            }
         } catch (error: Throwable) {
+            session.retireAutoDeopt()
             disarmActiveGuard()
             throw error
         }
+        return true
+    }
+
+    /** 元の引数と戻り値を維持し、エリアサービス自身が登録した位置情報の購読だけを解除する。 */
+    private fun installDigiPolice(context: Context, config: Bundle) {
+        val loader = context.classLoader
+        fun type(key: String) = Class.forName(checkNotNull(config.getString(key)), false, loader)
+        val service = type("service")
+        check(Service::class.java.isAssignableFrom(service))
+        val client = type("client")
+        val callback = type("callback")
+        val request =
+            Class.forName("com.google.android.gms.location.LocationRequest", false, loader)
+        val register =
+            client.getDeclaredMethod(
+                checkNotNull(config.getString("register")),
+                request,
+                callback,
+                Looper::class.java,
+            )
+        val remove = client.getDeclaredMethod(checkNotNull(config.getString("remove")), callback)
+        check(
+            register.returnType == remove.returnType &&
+                register.returnType.name == config.getString("task"),
+        )
+        val start =
+            service.getDeclaredMethod(
+                "onStartCommand",
+                Intent::class.java,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+            )
+        val destroy =
+            try {
+                service.getDeclaredMethod("onDestroy")
+            } catch (_: NoSuchMethodException) {
+                Service::class.java.getDeclaredMethod("onDestroy")
+            }
+        remove.isAccessible = true
         val owner = ThreadLocal<Any?>()
         var healthy = true
         val preferences =
@@ -446,8 +430,7 @@ class HookEntry : XposedModule() {
             return AreaPolicy.shouldSuppress(settingsReviewed, stored)
         }
         val main = Handler(Looper.getMainLooper())
-        // Only entries whose original onStartCommand has completed can be stopped. An FGS
-        // start request must first satisfy the platform's startForeground deadline.
+        // 起動期限内の startForeground を妨げないよう、元の onStartCommand が完了したサービスだけを停止する。
         val promoted = IdentityHashMap<Service, Int>()
         fun stopPromotedService(instance: Service, startId: Int) {
             try {
@@ -491,7 +474,7 @@ class HookEntry : XposedModule() {
                                     component.className == service.name &&
                                     suppressAreaService()
                             ) {
-                                // No ServiceRecord is created, so no FGS deadline is armed.
+                                // サービス生成前に抑止するため、フォアグラウンドへの移行期限は発生しない。
                                 report(context, "suppressed")
                                 component
                             } else chain.proceed()
@@ -532,8 +515,7 @@ class HookEntry : XposedModule() {
                     val startId = chain.args[2] as Int
                     promoted[instance] = startId
                     if (suppressAreaService()) {
-                        // Sticky/system/external starts bypass ContextWrapper interception.
-                        // Preserve native foreground setup before removing this service.
+                        // システムや外部からの起動では、純正のフォアグラウンド移行が終わってから停止する。
                         stopPromotedService(instance, startId)
                         Service.START_NOT_STICKY
                     } else result
@@ -569,15 +551,13 @@ class HookEntry : XposedModule() {
             }
             report(context, "active")
         } catch (error: Throwable) {
-            // No partial interception survives an installation failure.
+            // 登録に失敗した場合は、途中まで登録したフックとリスナーを解除する。
             for (handle in installed.asReversed()) runCatching { handle.unhook() }
             areaSettingsListener?.let(preferences::unregisterOnSharedPreferenceChangeListener)
             areaSettingsListener = null
             main.removeCallbacks(stopDisabledService)
-            disarmActiveGuard()
             throw error
         }
-        return true
     }
 
     private fun report(

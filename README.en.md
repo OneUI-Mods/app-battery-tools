@@ -76,7 +76,7 @@ The **Apps** tab contains a master switch and app-specific switches. Link to Win
 
 If a target app repeatedly crashes shortly after launch, CrashGuard (`AppCrashGuard`) automatically blocks hook registration in the affected process. The **Status** tab lists the apps whose hooks are blocked.
 
-Once you have resolved the cause, tap **Reset CrashGuard & analysis cache** in **Status** to clear the protection state and DexKit analysis cache for all target apps and start discovery again. Wait for analysis to finish, then restart the previously blocked apps.
+Once you have resolved the cause, tap **Reset CrashGuard & analysis cache** in **Status** to clear the protection state and the module’s hook discovery cache for all target apps and start discovery again. Each target app keeps its own caller cache. Wait for analysis to finish, then restart the previously blocked apps.
 
 When the module version, target app version, or OS build changes, CrashGuard automatically resets the affected protection state on the next launch.
 
@@ -90,7 +90,9 @@ Open **Open-source licenses** in **About** to see the app itself and its open-so
 
 The module app has no resident service, periodic timer, alarm, or scheduled job. Hooks run inside the target apps. Initial discovery and Binder-metadata workers shut down their threads one second after becoming idle, and zombie process scans run only on demand. Android may retain the process in its cache, but it performs no periodic monitoring.
 
-DexKit results for each target app, including results with no matches, are stored only in the module's private data. Discovery runs on first use and repeats after a module, target app, or OS update, a discovery rule change, or a manual reset. If discovery is interrupted, the module makes up to three attempts in total. Normal startup and hook callbacks do not scan all DEX files.
+DexKit hook discovery results for each target app, including results with no matches, are stored only in the module's private data. Discovery runs on first use and repeats after a module, target app, or OS update, a discovery rule change, or a manual reset. If discovery is interrupted, the module makes up to three attempts in total.
+
+After registration, the module checks which methods call the hooked methods so that compiler optimizations do not bypass the hooks. It stores the results in the target app’s code cache and runs a scan on a separate thread only when it cannot reuse those results. Normal hook callbacks never scan DEX files.
 
 ## Compatibility and limitations
 

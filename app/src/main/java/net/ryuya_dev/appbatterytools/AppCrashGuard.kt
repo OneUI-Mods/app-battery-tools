@@ -5,6 +5,8 @@ import android.app.Application
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
+import dev.ryuya.xposedkit.CrashGuardPolicy
+import dev.ryuya.xposedkit.CrashGuardState
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -54,7 +56,19 @@ internal class AppCrashGuard(
         val blocked: Boolean = false,
         val pid: Int = -1,
         val lastExitTimestamp: Long = 0L,
-    )
+    ) {
+        val scopeSignature: String
+            get() = "$hostVersion|$fingerprint"
+
+        fun resetCrashes(): Snapshot {
+            val state = CrashGuardPolicy.evaluateHealthy(moduleVersion, scopeSignature, resetEpoch)
+            return copy(
+                crashes = state.strikes,
+                firstCrashAt = state.windowStartAtMs,
+                blocked = state.disabled,
+            )
+        }
+    }
 
     private val sanitizedProcess = sanitizeProcessName(processName)
     private val stateFile = File(directory, "guard_${sanitizedProcess}.properties")
@@ -84,23 +98,21 @@ internal class AppCrashGuard(
         if (!sameGeneration) {
             val fresh =
                 Snapshot(
-                    moduleVersion = moduleVersion,
-                    hostVersion = hostVersion,
-                    fingerprint = fingerprint,
-                    resetEpoch = resetEpoch,
-                    pending = true,
-                    pendingSince = now,
-                    crashes = 0,
-                    firstCrashAt = 0L,
-                    blocked = false,
-                    pid = pid,
-                    lastExitTimestamp = exits.maxOfOrNull { it.timestampMs } ?: 0L,
-                )
+                        moduleVersion = moduleVersion,
+                        hostVersion = hostVersion,
+                        fingerprint = fingerprint,
+                        resetEpoch = resetEpoch,
+                        pending = true,
+                        pendingSince = now,
+                        pid = pid,
+                        lastExitTimestamp = exits.maxOfOrNull { it.timestampMs } ?: 0L,
+                    )
+                    .resetCrashes()
             writeSnapshot(fresh)
             return@locked Decision(
-                allowed = true,
-                crashes = 0,
-                blocked = false,
+                allowed = !fresh.blocked,
+                crashes = fresh.crashes,
+                blocked = fresh.blocked,
                 resetByUpdate = current.moduleVersion != -1,
             )
         }
@@ -154,10 +166,34 @@ internal class AppCrashGuard(
             }
 
         if (countCrash) {
-            val nextCrashes =
-                if (crashWindowActive) (current.crashes + 1).coerceAtMost(MAX_CRASHES) else 1
-            val nextFirstCrashAt = if (crashWindowActive) current.firstCrashAt else crashEventTime
-            val nextBlocked = nextCrashes >= MAX_CRASHES
+            val scopeSignature = current.scopeSignature
+            val windowStart = if (crashWindowActive) current.firstCrashAt else 0L
+            val state =
+                CrashGuardState(
+                    moduleVersion = moduleVersion,
+                    scopeSignature = scopeSignature,
+                    strikes = if (crashWindowActive) current.crashes else 0,
+                    disabled = current.blocked,
+                    resetEpoch = current.resetEpoch,
+                    lastAttemptAtMs = windowStart,
+                    windowStartAtMs = windowStart,
+                )
+            // 前回の終了を計上するため、今回の登録可否は加算後の状態で判定する。
+            val (_, nextState) =
+                CrashGuardPolicy.evaluateBegin(
+                    current = state,
+                    moduleVersion = moduleVersion,
+                    scopeSignature = scopeSignature,
+                    resetEpoch = resetEpoch,
+                    nowMs =
+                        if (crashWindowActive) maxOf(crashEventTime, current.firstCrashAt)
+                        else crashEventTime,
+                    maxStrikes = MAX_CRASHES,
+                    strikeWindowMs = CRASH_WINDOW_MS,
+                )
+            val nextCrashes = nextState.strikes
+            val nextFirstCrashAt = nextState.windowStartAtMs
+            val nextBlocked = nextState.disabled
             val updated =
                 current.copy(
                     pending = !nextBlocked,
@@ -177,33 +213,27 @@ internal class AppCrashGuard(
         }
 
         // OS による回収などは、時間窓内の実クラッシュの履歴を消さない。
-        val keepCrashes = benignExit && crashWindowActive
+        val base = if (benignExit && crashWindowActive) current else current.resetCrashes()
         val restarted =
-            current.copy(
+            base.copy(
                 pending = true,
                 pendingSince = now,
-                crashes = if (keepCrashes) current.crashes else 0,
-                firstCrashAt = if (keepCrashes) current.firstCrashAt else 0L,
-                blocked = false,
                 pid = pid,
                 lastExitTimestamp = updatedExitTimestamp,
             )
         writeSnapshot(restarted)
-        Decision(allowed = true, crashes = restarted.crashes, blocked = false)
+        Decision(
+            allowed = !restarted.blocked,
+            crashes = restarted.crashes,
+            blocked = restarted.blocked,
+        )
     }
 
     /** 起動から 15 秒間の安定稼働を確認した後に呼び出し、未完了フラグと連続クラッシュ回数を解除する。 */
     fun healthy(pid: Int): Boolean = locked {
         val current = readSnapshot()
         if (current.pid != pid || current.blocked) return@locked false
-        val cleared =
-            current.copy(
-                pending = false,
-                pendingSince = 0L,
-                crashes = 0,
-                firstCrashAt = 0L,
-            )
-        writeSnapshot(cleared)
+        writeSnapshot(current.resetCrashes().copy(pending = false, pendingSince = 0L))
         true
     }
 
@@ -296,8 +326,8 @@ internal class AppCrashGuard(
     companion object {
         const val GUARD_DIR_NAME = "appbatterytools_guard"
         const val HEALTHY_DELAY_MS = 15_000L
-        const val CRASH_WINDOW_MS = 600_000L
-        const val MAX_CRASHES = 3
+        const val CRASH_WINDOW_MS = CrashGuardPolicy.DEFAULT_STRIKE_WINDOW_MS
+        const val MAX_CRASHES = CrashGuardPolicy.DEFAULT_MAX_STRIKES
 
         private const val KEY_MODULE_VERSION = "moduleVersion"
         private const val KEY_HOST_VERSION = "hostVersion"

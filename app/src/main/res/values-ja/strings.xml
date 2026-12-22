@@ -9,7 +9,7 @@
   <string name="restart_hint">設定変更は対象アプリの再起動後に適用されます。OFFにすると次回起動から元の動作に戻ります。</string>
   <string name="discovery_title">解析とフックの状態</string>
   <string name="refresh">更新</string>
-  <string name="discovery_detail">DexKitの結果はこのアプリの内部データに保存します。探索は対象アプリの更新・解析ルール変更後の初回だけで、定期監視サービスは動かしません。</string>
+  <string name="discovery_detail">フック先の探索結果はこのアプリ内に、呼び出し元の解析結果は対象アプリのコードキャッシュに保存します。定期監視は行いません。</string>
   <string name="legal_title">オープンソースライセンス</string>
   <string name="legal_search">ライブラリを検索</string>
   <string name="legal_open">ライセンスを表示</string>

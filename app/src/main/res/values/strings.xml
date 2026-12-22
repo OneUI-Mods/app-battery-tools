@@ -9,7 +9,7 @@
   <string name="restart_hint">Changes apply after restarting the selected app. Switching off restores its original behavior on the next start.</string>
   <string name="discovery_title">Discovery and hook status</string>
   <string name="refresh">Refresh</string>
-  <string name="discovery_detail">DexKit results stay in this app’s private data. Discovery runs once per target update or rule revision. No polling service.</string>
+  <string name="discovery_detail">Hook discovery results stay in this app. Caller analysis results are stored in the target app’s code cache. No polling service runs.</string>
   <string name="legal_title">Open-source licenses</string>
   <string name="legal_search">Search libraries</string>
   <string name="legal_open">View license</string>
