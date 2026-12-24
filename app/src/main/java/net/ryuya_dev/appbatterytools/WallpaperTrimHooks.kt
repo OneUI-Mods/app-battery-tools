@@ -26,9 +26,11 @@ internal class WallpaperTrimHooks(
     private val main = Handler(Looper.getMainLooper())
     private val handles = mutableListOf<HookHandle>()
     private val hidden = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Any, Boolean>())
+    @Volatile private var retired = false
     private var trimmed = 0
 
     private val trim = Runnable {
+        if (retired) return@Runnable
         if (hidden.isEmpty()) return@Runnable
         // 全エンジンが非表示の間のみ実行し、プロセス内のGPUキャッシュと未使用ネイティブヒープを全面回収する。
         trimMemory.invoke(null, ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
@@ -37,6 +39,7 @@ internal class WallpaperTrimHooks(
     }
 
     private val idleScratchTrim = Runnable {
+        if (retired) return@Runnable
         if (engines.isNotEmpty() && hidden.size >= engines.size) return@Runnable
         // アクティブな壁紙テクスチャを残し、解放可能なGPUスクラッチと未使用ネイティブヒープのみ回収する。
         val method = trimCaches ?: return@Runnable
@@ -74,12 +77,23 @@ internal class WallpaperTrimHooks(
                     "doVisibilityChanged",
                     Boolean::class.javaPrimitiveType,
                 )
+        module.onRetire {
+            retired = true
+            main.removeCallbacks(trim)
+            main.removeCallbacks(idleScratchTrim)
+            handles.forEach { runCatching { it.unhook() } }
+            handles.clear()
+            hidden.clear()
+            engines.clear()
+        }
         handles +=
             module.hook(change).intercept { chain ->
                 val result = chain.proceed()
+                if (retired) return@intercept result
                 val engine = checkNotNull(chain.thisObject)
                 val visible = chain.args[0] as Boolean
                 main.post {
+                    if (retired) return@post
                     engines.add(engine)
                     if (visible) hidden.remove(engine) else hidden.add(engine)
                     main.removeCallbacks(trim)
@@ -97,17 +111,13 @@ internal class WallpaperTrimHooks(
             handles +=
                 module.hook(unlock).intercept { chain ->
                     val result = chain.proceed()
+                    if (retired) return@intercept result
                     main.removeCallbacks(idleScratchTrim)
                     main.postDelayed(idleScratchTrim, IDLE_SCRATCH_DELAY_MS)
                     result
                 }
         }
         module.beforeRetirement { true }
-        module.onRetire {
-            main.removeCallbacks(trim)
-            main.removeCallbacks(idleScratchTrim)
-            handles.forEach { runCatching { it.unhook() } }
-        }
     }
 
     private companion object {

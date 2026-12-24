@@ -24,7 +24,7 @@ internal class SimejiMemoryTrimHooks(
     private val main = Handler(Looper.getMainLooper())
     private val handles = mutableListOf<HookHandle>()
     private var visible = false
-    private var retired = false
+    @Volatile private var retired = false
 
     private var singletonMethod: Method? = null
     private var trimBackgroundMethod: Method? = null
@@ -56,6 +56,7 @@ internal class SimejiMemoryTrimHooks(
 
     private fun markVisible() {
         main.post {
+            if (retired) return@post
             visible = true
             main.removeCallbacks(trimTask)
         }
@@ -63,9 +64,10 @@ internal class SimejiMemoryTrimHooks(
 
     private fun markHidden() {
         main.post {
+            if (retired) return@post
             visible = false
             main.removeCallbacks(trimTask)
-            if (!retired) main.postDelayed(trimTask, TRIM_DELAY_MS)
+            main.postDelayed(trimTask, TRIM_DELAY_MS)
         }
     }
 
@@ -81,6 +83,12 @@ internal class SimejiMemoryTrimHooks(
             }
 
         val imsClass = InputMethodService::class.java
+        module.onRetire {
+            retired = true
+            main.removeCallbacks(trimTask)
+            handles.asReversed().forEach { runCatching { it.unhook() } }
+            handles.clear()
+        }
         handles +=
             module.hook(imsClass.getDeclaredMethod("onWindowShown")).intercept { chain ->
                 markVisible()
@@ -126,17 +134,13 @@ internal class SimejiMemoryTrimHooks(
         }
         // ホットリロード時点で既にキーボード非表示なら初回1回だけ遅延解放を予約する。
         main.post {
-            if (!retired && !visible) {
+            if (retired) return@post
+            if (!visible) {
                 main.removeCallbacks(trimTask)
                 main.postDelayed(trimTask, TRIM_DELAY_MS)
             }
         }
         module.beforeRetirement { true }
-        module.onRetire {
-            retired = true
-            main.removeCallbacks(trimTask)
-            handles.forEach { runCatching { it.unhook() } }
-        }
     }
 
     private companion object {

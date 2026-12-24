@@ -129,7 +129,7 @@ internal class BackgroundGraphicsTrimHooks(
     private val main = Handler(Looper.getMainLooper())
     private val started = Collections.newSetFromMap(WeakHashMap<Activity, Boolean>())
     private val handles = mutableListOf<HookHandle>()
-    private var retired = false
+    @Volatile private var retired = false
 
     private val trimTask = Runnable {
         if (retired) return@Runnable
@@ -159,11 +159,13 @@ internal class BackgroundGraphicsTrimHooks(
                     Unit
 
                 override fun onActivityStarted(activity: Activity) {
+                    if (retired) return
                     started.add(activity)
                     main.removeCallbacks(trimTask)
                 }
 
                 override fun onActivityResumed(activity: Activity) {
+                    if (retired) return
                     started.add(activity)
                     main.removeCallbacks(trimTask)
                 }
@@ -171,6 +173,7 @@ internal class BackgroundGraphicsTrimHooks(
                 override fun onActivityPaused(activity: Activity) = Unit
 
                 override fun onActivityStopped(activity: Activity) {
+                    if (retired) return
                     started.remove(activity)
                     scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS)
                 }
@@ -179,29 +182,31 @@ internal class BackgroundGraphicsTrimHooks(
                     Unit
 
                 override fun onActivityDestroyed(activity: Activity) {
+                    if (retired) return
                     started.remove(activity)
                     scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS)
                 }
             }
 
         app.registerActivityLifecycleCallbacks(callbacks)
-        // Google Discover のような非Activityオーバーレイウィンドウの非表示遷移も拾ってGPUキャッシュを回収する。
-        installWindowVisibilityHooks()
-        // ホットリロード時点で既にバックグラウンド待機中のプロセスも初回1回だけ回収対象とする。
-        main.post {
-            if (!retired && !PlatformGraphicsTrim.hasVisibleWindow() && started.isEmpty()) {
-                scheduleIfBackground(BackgroundGraphicsTrimPolicy.INITIAL_DELAY_MS)
-            }
-        }
-        module.beforeRetirement { true }
         module.onRetire {
             retired = true
             main.removeCallbacks(trimTask)
-            handles.forEach { runCatching { it.unhook() } }
+            handles.asReversed().forEach { runCatching { it.unhook() } }
             handles.clear()
             runCatching { app.unregisterActivityLifecycleCallbacks(callbacks) }
             started.clear()
         }
+        // Google Discover のような非Activityオーバーレイウィンドウの非表示遷移も拾ってGPUキャッシュを回収する。
+        installWindowVisibilityHooks()
+        // ホットリロード時点で既にバックグラウンド待機中のプロセスも初回1回だけ回収対象とする。
+        main.post {
+            if (retired) return@post
+            if (!PlatformGraphicsTrim.hasVisibleWindow() && started.isEmpty()) {
+                scheduleIfBackground(BackgroundGraphicsTrimPolicy.INITIAL_DELAY_MS)
+            }
+        }
+        module.beforeRetirement { true }
     }
 
     /** オーバーレイウィンドウの非表示化・削除イベントをフックし、バックグラウンド回収を予約する。 */
@@ -229,13 +234,12 @@ internal class BackgroundGraphicsTrimHooks(
             handles +=
                 module.hook(visibilityMethod).intercept { chain ->
                     val result = chain.proceed()
+                    if (retired) return@intercept result
                     val visible = chain.args.getOrNull(0) as? Boolean
                     if (visible == true) {
                         main.removeCallbacks(trimTask)
                     } else if (visible == false) {
-                        main.post {
-                            scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS)
-                        }
+                        postBackgroundCheck()
                     }
                     result
                 }
@@ -251,7 +255,7 @@ internal class BackgroundGraphicsTrimHooks(
             handles +=
                 module.hook(removeView).intercept { chain ->
                     val result = chain.proceed()
-                    main.post { scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS) }
+                    postBackgroundCheck()
                     result
                 }
         }
@@ -261,9 +265,17 @@ internal class BackgroundGraphicsTrimHooks(
             handles +=
                 module.hook(serviceDestroy).intercept { chain ->
                     val result = chain.proceed()
-                    main.post { scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS) }
+                    postBackgroundCheck()
                     result
                 }
+        }
+    }
+
+    private fun postBackgroundCheck() {
+        if (retired) return
+        main.post {
+            if (retired) return@post
+            scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS)
         }
     }
 
@@ -286,7 +298,7 @@ internal class IslandGraphicsTrimHooks(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val handles = mutableListOf<HookHandle>()
-    private var retired = false
+    @Volatile private var retired = false
 
     private val trimTask = Runnable {
         if (retired) return@Runnable
@@ -318,6 +330,12 @@ internal class IslandGraphicsTrimHooks(
                 View::class.java,
                 Boolean::class.javaPrimitiveType,
             )
+        module.onRetire {
+            retired = true
+            main.removeCallbacks(trimTask)
+            handles.asReversed().forEach { runCatching { it.unhook() } }
+            handles.clear()
+        }
         handles +=
             module.hook(updateLayout).intercept { chain ->
                 val result = chain.proceed()
@@ -333,11 +351,6 @@ internal class IslandGraphicsTrimHooks(
         // ホットリロード／起動直後に既存のスクラッチ蓄積も1回回収する。
         scheduleTrim(INITIAL_DELAY_MS)
         module.beforeRetirement { true }
-        module.onRetire {
-            retired = true
-            main.removeCallbacks(trimTask)
-            handles.forEach { runCatching { it.unhook() } }
-        }
     }
 
     private fun scheduleTrim(delayMs: Long) {

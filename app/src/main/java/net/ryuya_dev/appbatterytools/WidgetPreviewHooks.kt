@@ -15,11 +15,7 @@ import io.github.libxposed.api.XposedInterface.HookHandle
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/**
- * The host app reads every installed widget's preview image when it starts and keeps them all. Each
- * preview is replaced with a copy whose longest side is at most [MAX_SIDE] pixels. The copy reports
- * the original intrinsic size, so the host lays out its widget list exactly as before.
- */
+/** ホストが起動時に保持する全ウィジェットのプレビューを、長辺が最大 [MAX_SIDE] ピクセルの画像に縮小する。 一覧のレイアウトを変えないよう、描画時には元の画像寸法を返す。 */
 internal class WidgetPreviewHooks(
     private val module: BatteryHookSession,
     private val report: (String, Throwable?, Int?) -> Unit,
@@ -95,7 +91,7 @@ internal class WidgetPreviewHooks(
                     result
                 }
             }
-        // The app also keeps the icon of every launchable app but draws only a few of them.
+        // ホストは起動可能な全アプリのアイコンを保持するが、描画するのは一部だけである。
         val icon =
             PackageItemInfo::class.java.getDeclaredMethod("loadIcon", PackageManager::class.java)
         handles +=
@@ -119,9 +115,9 @@ internal class WidgetPreviewHooks(
                     result
                 }
             }
-        // Lazy icons stay in the host model; the next start of the app picks up a new build.
+        // 遅延読み込みアイコンがホストに残る間は、アプリの次回起動まで更新を見送る。
         module.beforeRetirement { wrapped == 0 }
-        module.onRetire { handles.forEach { runCatching { it.unhook() } } }
+        module.onRetire { handles.asReversed().forEach { runCatching { it.unhook() } } }
     }
 
     private companion object {

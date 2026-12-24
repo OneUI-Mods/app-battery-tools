@@ -16,21 +16,25 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.util.Log
-import io.github.libxposed.api.XposedInterface.HookHandle
+import dev.ryuya.xposedkit.PendingOldHooks
+import dev.ryuya.xposedkit.ProcessGuards
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface.HotReloadedParam
 import io.github.libxposed.api.XposedModuleInterface.HotReloadingParam
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
 import java.util.IdentityHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import net.ryuya_dev.appbatterytools.startup.FirstUnlockGate
 
 /** 対象アプリの初期化とホットリロードを管理し、許可されたフックを登録する。 */
 class HookEntry : XposedModule() {
-    private var areaSettingsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
     private var lifecyclePrepared = false
     private var initialized = false
     private val firstUnlock = FirstUnlockGate()
     private val session = BatteryHookSession(this)
+    private val pendingOldHooks = PendingOldHooks { error ->
+        Log.w("AppBatteryTools", "旧世代フックの解除に失敗しました", error)
+    }
     private val main = Handler(Looper.getMainLooper())
     private var readyHost: Context? = null
     private var onInstalled: (() -> Unit)? = null
@@ -44,24 +48,31 @@ class HookEntry : XposedModule() {
     private var healthyRunnable: Runnable? = null
 
     override fun onPackageReady(param: PackageReadyParam) {
+        if (ProcessGuards.isIsolatedProcess()) {
+            if (param.isFirstPackage) detach()
+            return
+        }
+        val processName = runCatching { Application.getProcessName() }.getOrNull()
+        val target = Targets.find(param.packageName)
+        // 共有 UID では対象パッケージが後から読み込まれることもある。
+        if (
+            target == null ||
+                !ProcessGuards.isEligibleAppProcess(
+                    packageName = param.packageName,
+                    processName = processName,
+                    isFirstPackage = true,
+                    requireMainProcess = param.packageName == Targets.GALAXY_STORE,
+                )
+        ) {
+            if (param.isFirstPackage) detach()
+            return
+        }
+        if (lifecyclePrepared) return
         NativeHeapPurge.configure(moduleApplicationInfo)
         Log.i(
             "AppBatteryTools",
             "PackageReady ${param.packageName}; build=${BuildConfig.VERSION_CODE}",
         )
-        if (param.isFirstPackage && Targets.find(param.packageName) == null) {
-            // フレームワーク側のスコープに含まれていても、対象外のプロセスではモジュールを切り離す。
-            detach()
-            return
-        }
-        if (
-            param.packageName == Targets.GALAXY_STORE &&
-                Application.getProcessName() != Targets.GALAXY_STORE
-        ) {
-            if (param.isFirstPackage) detach()
-            return
-        }
-        if (lifecyclePrepared || Targets.find(param.packageName) == null) return
         lifecyclePrepared = true
         if (param.packageName == Targets.GOVEE) {
             // 保護された起動処理がリフレクションで Application.attach を呼ぶため、
@@ -103,6 +114,7 @@ class HookEntry : XposedModule() {
 
     override fun onHotReloading(param: HotReloadingParam): Boolean =
         MainThreadReload.run(main) handOff@{
+            if (retired) return@handOff false
             val context = readyHost ?: reconnectHost ?: return@handOff false
             if (
                 !session.tryRetire {
@@ -114,43 +126,45 @@ class HookEntry : XposedModule() {
             )
                 return@handOff false
             retired = true
+            firstUnlock.cancel()
+            pendingOldHooks.unhookAll()
             cancelHealthyTimer()
             activeGuard = null
-            discoveryObserver?.let {
-                runCatching { context.contentResolver.unregisterContentObserver(it) }
-                discoveryObserver = null
-            }
+            stopObservingDiscovery(context)
             main.removeCallbacksAndMessages(null)
             onInstalled = null
             true
         }
 
     override fun onHotReloaded(param: HotReloadedParam) {
-        NativeHeapPurge.configure(moduleApplicationInfo)
-        val saved = param.savedInstanceState
-        val handoff = saved as? Array<*>
-        val context = requireNotNull((handoff?.getOrNull(0) ?: saved) as? Context)
-        storeState = handoff?.getOrNull(1) as? Array<*>
-        check(Targets.find(context.packageName) != null)
-        val oldHooks = param.oldHookHandles
-        reconnectHost = context
-        check(
-            MainThreadReload.run(main) {
-                lifecyclePrepared = true
-                onInstalled = {
-                    reconnectHost = null
-                    oldHooks.forEach { it.unhook() }
-                    Log.i(
-                        "AppBatteryTools",
-                        "ONEUI_MODS_HOT_RELOAD package=${BuildConfig.APPLICATION_ID} " +
-                            "version=${BuildConfig.VERSION_CODE} pid=${Process.myPid()}",
-                    )
-                }
-                initialize(context)
-                true
-            },
-        ) {
-            "Battery host main thread was unavailable"
+        pendingOldHooks.track(param.oldHookHandles)
+        try {
+            NativeHeapPurge.configure(moduleApplicationInfo)
+            val saved = param.savedInstanceState
+            val handoff = saved as? Array<*>
+            val context = requireNotNull((handoff?.getOrNull(0) ?: saved) as? Context)
+            storeState = handoff?.getOrNull(1) as? Array<*>
+            check(Targets.find(context.packageName) != null)
+            reconnectHost = context
+            check(
+                MainThreadReload.run(main) {
+                    lifecyclePrepared = true
+                    onInstalled = {
+                        reconnectHost = null
+                        Log.i(
+                            "AppBatteryTools",
+                            "ONEUI_MODS_HOT_RELOAD package=${BuildConfig.APPLICATION_ID} " +
+                                "version=${BuildConfig.VERSION_CODE} pid=${Process.myPid()}",
+                        )
+                    }
+                    pendingOldHooks.unhookAfter { initialize(context) }
+                    true
+                },
+            ) {
+                "Battery host main thread was unavailable"
+            }
+        } finally {
+            pendingOldHooks.unhookAll()
         }
     }
 
@@ -211,8 +225,6 @@ class HookEntry : XposedModule() {
         // 別の初期化経路で登録が完了した後に権限の応答が届く場合がある。
         if (retired || initialized) return
         if (install(context)) {
-            discoveryObserver?.let(context.contentResolver::unregisterContentObserver)
-            discoveryObserver = null
             finishInstallation(context)
             return
         }
@@ -226,16 +238,21 @@ class HookEntry : XposedModule() {
         context.contentResolver.registerContentObserver(ModuleProvider.URI, false, observer)
         discoveryObserver = observer
         // 初回の読み取りから監視登録までの間に探索が完了した場合に備える。
-        if (install(context)) {
-            context.contentResolver.unregisterContentObserver(observer)
-            discoveryObserver = null
-            finishInstallation(context)
-        }
+        if (install(context)) finishInstallation(context)
+    }
+
+    private fun stopObservingDiscovery(context: Context) {
+        val observer = discoveryObserver ?: return
+        runCatching { context.contentResolver.unregisterContentObserver(observer) }
+            .onSuccess { discoveryObserver = null }
+            .onFailure { Log.w("AppBatteryTools", "探索結果の監視を解除できませんでした", it) }
     }
 
     private fun finishInstallation(context: Context) {
+        // 監視の解除に失敗しても、登録済みのフックを再度インストールしない。
         initialized = true
         readyHost = context
+        stopObservingDiscovery(context)
         session.scheduleAutoDeopt(context)
         scheduleHealthyConfirmation()
         onInstalled?.also { onInstalled = null }?.invoke()
@@ -358,16 +375,18 @@ class HookEntry : XposedModule() {
             fun reportHook(state: String, error: Throwable?, count: Int?) =
                 report(context, state, error, count)
 
-            when (context.packageName) {
-                Targets.GALAXY_STORE -> {
-                    val hooks =
-                        GalaxyStoreHooks(session, context, enabled, storeState, ::reportHook)
-                    hooks.install(config)
-                    storeHooks = hooks
-                    storeState = null
+            session.transaction {
+                when (context.packageName) {
+                    Targets.GALAXY_STORE -> {
+                        val hooks =
+                            GalaxyStoreHooks(session, context, enabled, storeState, ::reportHook)
+                        hooks.install(config)
+                        storeHooks = hooks
+                        storeState = null
+                    }
+                    Targets.DIGIPOLICE -> installDigiPolice(context, config)
+                    else -> ExtraHooks(session, context, ::reportHook).install(config)
                 }
-                Targets.DIGIPOLICE -> installDigiPolice(context, config)
-                else -> ExtraHooks(session, context, ::reportHook).install(config)
             }
         } catch (error: Throwable) {
             session.retireAutoDeopt()
@@ -441,7 +460,9 @@ class HookEntry : XposedModule() {
                 report(context, "error", error)
             }
         }
+        val listening = AtomicBoolean(true)
         val stopDisabledService = Runnable {
+            if (!listening.get()) return@Runnable
             if (suppressAreaService()) {
                 for ((instance, startId) in promoted.entries.toList()) stopPromotedService(
                     instance,
@@ -457,107 +478,92 @@ class HookEntry : XposedModule() {
                 },
                 { error -> report(context, "error", error) },
             )
-        val installed = mutableListOf<HookHandle>()
-        try {
-            for (method in listOf("startForegroundService", "startService")) {
-                installed +=
-                    session
-                        .hook(
-                            ContextWrapper::class
-                                .java
-                                .getDeclaredMethod(method, Intent::class.java),
-                        )
-                        .intercept { chain ->
-                            val component = (chain.args[0] as? Intent)?.component
-                            if (
-                                component?.packageName == Targets.DIGIPOLICE &&
-                                    component.className == service.name &&
-                                    suppressAreaService()
-                            ) {
-                                // サービス生成前に抑止するため、フォアグラウンドへの移行期限は発生しない。
-                                report(context, "suppressed")
-                                component
-                            } else chain.proceed()
-                        }
-            }
-            installed +=
-                session.hook(register).intercept { chain ->
-                    val current = owner.get()
-                    val result = chain.proceed()
-                    if (current != null && healthy) {
-                        try {
-                            leases.registered(
-                                current,
-                                checkNotNull(chain.thisObject),
-                                checkNotNull(chain.args[1]),
-                            )
-                        } catch (error: Exception) {
-                            healthy = false
-                            report(context, "error", error)
-                        }
-                    }
-                    result
+        for (method in listOf("startForegroundService", "startService")) {
+            session
+                .hook(
+                    ContextWrapper::class.java.getDeclaredMethod(method, Intent::class.java),
+                )
+                .intercept { chain ->
+                    val component = (chain.args[0] as? Intent)?.component
+                    if (
+                        component?.packageName == Targets.DIGIPOLICE &&
+                            component.className == service.name &&
+                            suppressAreaService()
+                    ) {
+                        // サービス生成前に抑止するため、フォアグラウンドへの移行期限は発生しない。
+                        report(context, "suppressed")
+                        component
+                    } else chain.proceed()
                 }
-            installed +=
-                session.hook(start).intercept { chain ->
-                    val instance = chain.thisObject as Service
-                    val previous = owner.get()
-                    if (healthy) {
-                        leases.start(instance)
-                        owner.set(instance)
-                    }
-                    val result =
-                        try {
-                            chain.proceed()
-                        } finally {
-                            owner.set(previous)
-                        }
-                    val startId = chain.args[2] as Int
-                    promoted[instance] = startId
-                    if (suppressAreaService()) {
-                        // システムや外部からの起動では、純正のフォアグラウンド移行が終わってから停止する。
-                        stopPromotedService(instance, startId)
-                        Service.START_NOT_STICKY
-                    } else result
-                }
-            installed +=
-                session.hook(destroy).intercept { chain ->
-                    try {
-                        chain.proceed()
-                    } finally {
-                        if (service.isInstance(chain.thisObject)) {
-                            promoted.remove(chain.thisObject)
-                            val result = leases.stop(checkNotNull(chain.thisObject))
-                            if (result.requested > 0 && result.failed == 0)
-                                report(context, "removal_requested", released = result.requested)
-                        }
-                    }
-                }
-            if (settingsReviewed) {
-                areaSettingsListener =
-                    SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                        if (key == Targets.AREA_KEY && suppressAreaService()) {
-                            main.removeCallbacks(stopDisabledService)
-                            main.post(stopDisabledService)
-                        }
-                    }
-                preferences.registerOnSharedPreferenceChangeListener(areaSettingsListener)
-            }
-            session.beforeRetirement { promoted.isEmpty() && leases.isIdle() }
-            session.onRetire {
-                main.removeCallbacks(stopDisabledService)
-                areaSettingsListener?.let(preferences::unregisterOnSharedPreferenceChangeListener)
-                areaSettingsListener = null
-            }
-            report(context, "active")
-        } catch (error: Throwable) {
-            // 登録に失敗した場合は、途中まで登録したフックとリスナーを解除する。
-            for (handle in installed.asReversed()) runCatching { handle.unhook() }
-            areaSettingsListener?.let(preferences::unregisterOnSharedPreferenceChangeListener)
-            areaSettingsListener = null
-            main.removeCallbacks(stopDisabledService)
-            throw error
         }
+        session.hook(register).intercept { chain ->
+            val current = owner.get()
+            val result = chain.proceed()
+            if (current != null && healthy) {
+                try {
+                    leases.registered(
+                        current,
+                        checkNotNull(chain.thisObject),
+                        checkNotNull(chain.args[1]),
+                    )
+                } catch (error: Exception) {
+                    healthy = false
+                    report(context, "error", error)
+                }
+            }
+            result
+        }
+        session.hook(start).intercept { chain ->
+            val instance = chain.thisObject as Service
+            val previous = owner.get()
+            if (healthy) {
+                leases.start(instance)
+                owner.set(instance)
+            }
+            val result =
+                try {
+                    chain.proceed()
+                } finally {
+                    owner.set(previous)
+                }
+            val startId = chain.args[2] as Int
+            promoted[instance] = startId
+            if (suppressAreaService()) {
+                // システムや外部からの起動では、純正のフォアグラウンド移行が終わってから停止する。
+                stopPromotedService(instance, startId)
+                Service.START_NOT_STICKY
+            } else result
+        }
+        session.hook(destroy).intercept { chain ->
+            try {
+                chain.proceed()
+            } finally {
+                if (service.isInstance(chain.thisObject)) {
+                    promoted.remove(chain.thisObject)
+                    val result = leases.stop(checkNotNull(chain.thisObject))
+                    if (result.requested > 0 && result.failed == 0)
+                        report(context, "removal_requested", released = result.requested)
+                }
+            }
+        }
+        if (settingsReviewed) {
+            val areaSettingsListener =
+                SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                    if (listening.get() && key == Targets.AREA_KEY && suppressAreaService()) {
+                        main.removeCallbacks(stopDisabledService)
+                        main.post(stopDisabledService)
+                    }
+                }
+            // 解除までリスナーの強参照を保持し、退役と入れ違いに予約された停止処理も無効にする。
+            session.onRetire {
+                listening.set(false)
+                main.removeCallbacks(stopDisabledService)
+                preferences.unregisterOnSharedPreferenceChangeListener(areaSettingsListener)
+            }
+            preferences.registerOnSharedPreferenceChangeListener(areaSettingsListener)
+        }
+        session.beforeRetirement { promoted.isEmpty() && leases.isIdle() }
+        report(context, "active")
     }
 
     private fun report(

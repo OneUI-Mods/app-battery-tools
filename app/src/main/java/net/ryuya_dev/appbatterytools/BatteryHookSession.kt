@@ -4,19 +4,69 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.util.Log
 import dev.ryuya.xposedkit.AutoDeoptSession
+import dev.ryuya.xposedkit.HookTransaction
+import dev.ryuya.xposedkit.HotReloadGate
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Executable
 import java.lang.reflect.Method
-import java.util.concurrent.locks.ReentrantReadWriteLock
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** プラットフォームコールバックを元の世代に維持しつつ保護モードでフックする。 */
 internal class BatteryHookSession(private val framework: XposedInterface) {
-    private val active = ReentrantReadWriteLock()
-    private val readiness = ArrayList<() -> Boolean>()
-    private val cleanup = ArrayList<() -> Unit>()
-    @Volatile private var retired = false
+    private class OnceHookHandle(private val delegate: XposedInterface.HookHandle) :
+        XposedInterface.HookHandle by delegate {
+        private val unhooked = AtomicBoolean(false)
+
+        override fun unhook() {
+            if (unhooked.compareAndSet(false, true)) delegate.unhook()
+        }
+    }
+
+    private class ReadinessEntry(val test: () -> Boolean)
+
+    private class NotReadySignal : Throwable(null, null, false, false)
+
+    private val gate = HotReloadGate { error ->
+        runCatching {
+            framework.log(Log.WARN, "AppBatteryTools", "ホストリスナーの退役処理に失敗しました", error)
+        }
+    }
+    private val readinessLock = Any()
+    private val readiness = ArrayList<ReadinessEntry>()
+    private val transactionLock = Any()
+    private var activeTransaction: HookTransaction? = null
     @Volatile private var autoDeopt: AutoDeoptSession? = null
     @Volatile private var hostClassLoader: ClassLoader? = null
+
+    init {
+        gate.track()
+    }
+
+    val isRetired: Boolean
+        get() = gate.isRetired
+
+    /** 入れ子の登録をまとめ、最外側の登録が失敗した場合だけ逆順に取り消す。 */
+    fun <T> transaction(block: () -> T): T {
+        val created =
+            synchronized(transactionLock) {
+                if (activeTransaction != null) null
+                else
+                    HookTransaction { error ->
+                        framework.log(Log.WARN, "AppBatteryTools", "フック登録の取り消しに失敗しました", error)
+                    }
+                        .also { activeTransaction = it }
+            } ?: return block()
+        var succeeded = false
+        try {
+            val result = block()
+            created.commit()
+            succeeded = true
+            return result
+        } finally {
+            synchronized(transactionLock) { activeTransaction = null }
+            if (!succeeded) created.rollback()
+        }
+    }
 
     fun beginAutoDeopt(context: Context, moduleInfo: ApplicationInfo?, moduleVersion: Int) {
         retireAutoDeopt()
@@ -46,23 +96,18 @@ internal class BatteryHookSession(private val framework: XposedInterface) {
     fun hook(target: Executable) = Target(target)
 
     inner class Target(private val method: Executable) {
-        fun intercept(callback: XposedInterface.Hooker): XposedInterface.HookHandle =
-            framework
-                .hook(method)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept { chain ->
-                    if (retired) chain.proceed()
-                    else {
-                        val lock = active.readLock()
-                        lock.lock()
-                        try {
-                            if (retired) chain.proceed() else callback.intercept(chain)
-                        } finally {
-                            lock.unlock()
-                        }
-                    }
-                }
-                .also { recordHook(method) }
+        fun intercept(callback: XposedInterface.Hooker): XposedInterface.HookHandle {
+            val handle =
+                OnceHookHandle(
+                    framework
+                        .hook(method)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain -> gate.invoke(chain) { callback.intercept(chain) } },
+                )
+            synchronized(transactionLock) { activeTransaction?.addHook(handle) }
+            recordHook(method)
+            return handle
+        }
     }
 
     private fun recordHook(method: Executable) {
@@ -83,38 +128,43 @@ internal class BatteryHookSession(private val framework: XposedInterface) {
     }
 
     fun beforeRetirement(test: () -> Boolean) {
-        readiness.add(test)
+        val entry = ReadinessEntry(test)
+        synchronized(readinessLock) { readiness.add(entry) }
+        synchronized(transactionLock) {
+            activeTransaction?.addCleanup {
+                synchronized(readinessLock) { readiness.remove(entry) }
+            }
+        }
     }
 
     fun onRetire(action: () -> Unit) {
-        cleanup.add(action)
+        val executed = AtomicBoolean(false)
+        val onceAction: () -> Unit = { if (executed.compareAndSet(false, true)) action() }
+        val registration = gate.addRetireAction(onceAction)
+        synchronized(transactionLock) {
+            activeTransaction?.addCleanup {
+                registration.cancel()
+                onceAction()
+            }
+        }
     }
 
     fun tryRetire(save: () -> Unit): Boolean {
-        val lock = active.writeLock()
-        if (!lock.tryLock()) return false
-        try {
-            if (!readiness.all { it() }) return false
-            save()
-            retired = true
-        } finally {
-            lock.unlock()
-        }
-        retireAutoDeopt()
-        for (action in cleanup.asReversed()) {
+        if (gate.isRetired) return false
+        val retired =
             try {
-                action()
-            } catch (error: Exception) {
-                framework.log(
-                    Log.WARN,
-                    "AppBatteryTools",
-                    "Could not retire a host listener",
-                    error,
-                )
+                gate.tryRetire {
+                    val ready = synchronized(readinessLock) { readiness.all { it.test() } }
+                    if (!ready) throw NotReadySignal()
+                    save()
+                }
+            } catch (_: NotReadySignal) {
+                return false
             }
+        if (retired) {
+            retireAutoDeopt()
+            synchronized(readinessLock) { readiness.clear() }
         }
-        cleanup.clear()
-        readiness.clear()
-        return true
+        return retired
     }
 }

@@ -1,51 +1,68 @@
 package net.ryuya_dev.appbatterytools.startup
 
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.UserManager
 import android.util.Log
-import java.util.concurrent.atomic.AtomicBoolean
+import dev.ryuya.xposedkit.CancelHandle
+import dev.ryuya.xposedkit.UnlockGate
 
-/** Defer CE-dependent setup until first unlock; normal later locks do not stop it. */
+/** 初回ロック解除まで設定の読み取りを待ち、退役時に待機を取り消す。 */
 internal class FirstUnlockGate {
-    private val waiting = AtomicBoolean()
+    private var waiting: CancelHandle? = null
+    @Volatile private var cancelled = false
 
     fun run(context: Context, ready: () -> Unit) {
+        synchronized(this) { if (cancelled) return }
         val host = context.applicationContext ?: context
-        fun unlocked() = host.getSystemService(UserManager::class.java)?.isUserUnlocked == true
-        if (unlocked()) {
-            ready()
+        if (UnlockGate.isUnlocked(host)) {
+            val old = synchronized(this) { waiting.also { waiting = null } }
+            old?.cancel()
+            if (!cancelled) ready()
             return
         }
-        // Repeated lifecycle callbacks while locked must not add duplicate receivers.
-        if (!waiting.compareAndSet(false, true)) return
-        UnlockStartup(::unlocked) { check ->
-                // Keep the receiver on one context throughout Application attachment.
-                val receiverContext = host.createDeviceProtectedStorageContext()
-                val receiver =
-                    object : BroadcastReceiver() {
-                        override fun onReceive(context: Context, intent: Intent) {
-                            if (intent.action == Intent.ACTION_USER_UNLOCKED) check()
+        synchronized(this) {
+            if (cancelled || waiting != null) return
+            // 登録中にロックが解除され、ハンドルが返る前に通知される場合もある。
+            waiting = CancelHandle.NO_OP
+        }
+        // UnlockGate とのロック順序の逆転を避け、登録・取り消し・初期化はロック外で行う。
+        val registration =
+            try {
+                UnlockGate.whenUnlocked(host) {
+                    val shouldRun =
+                        synchronized(this) {
+                            val pending = !cancelled && waiting != null
+                            if (pending) waiting = null
+                            pending
+                        }
+                    if (shouldRun) {
+                        // ブロードキャスト経由の例外がホストまで伝わらないようにする。
+                        try {
+                            ready()
+                        } catch (error: Throwable) {
+                            Log.e("FirstUnlockGate", "ロック解除後の初期化に失敗しました", error)
                         }
                     }
-                receiverContext.registerReceiver(
-                    receiver,
-                    IntentFilter(Intent.ACTION_USER_UNLOCKED),
-                    Context.RECEIVER_NOT_EXPORTED,
-                )
-                val removeListener: () -> Unit = { receiverContext.unregisterReceiver(receiver) }
-                removeListener
-            }
-            .run {
-                // A broadcast callback is outside the framework's protective hook boundary.
-                // A failed initialization must leave the host running with its native behavior.
-                try {
-                    ready()
-                } catch (error: Throwable) {
-                    Log.e("FirstUnlockGate", "Deferred initialization stopped", error)
                 }
+            } catch (error: Throwable) {
+                synchronized(this) { if (waiting === CancelHandle.NO_OP) waiting = null }
+                throw error
             }
+        val shouldCancel =
+            synchronized(this) {
+                if (!cancelled && waiting === CancelHandle.NO_OP) {
+                    waiting = registration
+                    false
+                } else true
+            }
+        if (shouldCancel) registration.cancel()
+    }
+
+    fun cancel() {
+        val old =
+            synchronized(this) {
+                cancelled = true
+                waiting.also { waiting = null }
+            }
+        old?.cancel()
     }
 }

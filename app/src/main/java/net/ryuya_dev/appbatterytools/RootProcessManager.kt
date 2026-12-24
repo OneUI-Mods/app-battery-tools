@@ -1,12 +1,14 @@
 package net.ryuya_dev.appbatterytools
 
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.io.InputStream
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** root（su）経由でオンデマンドにプロセス一覧を取得し、安全確認済みのゾンビ・残留プロセスのみを タスクキルするユーティリティ。常駐スレッドや定期ポーリングは一切持たない。 */
 internal object RootProcessManager {
     private const val COMMAND_TIMEOUT_SECONDS = 5L
+    private const val NORMAL_STREAM_JOIN_MS = 1_000L
+    private const val ABORT_STREAM_JOIN_MS = 500L
     private const val PS_COMMAND = "ps -A -o PID,PPID,UID,STAT,RSS,ETIME,ARGS"
 
     sealed class ScanResult {
@@ -73,56 +75,64 @@ internal object RootProcessManager {
         return KillResult(killed, failed)
     }
 
-    private data class CommandOutput(
+    internal data class CommandOutput(
         val exitCode: Int,
         val stdout: String,
         val stderr: String,
         val rootUnavailable: Boolean,
     )
 
-    private fun runRootCommand(command: String): CommandOutput {
+    private fun runRootCommand(command: String): CommandOutput =
+        runProcess(listOf("su", "-c", command))
+
+    internal fun runProcess(
+        command: List<String>,
+        timeoutMillis: Long = COMMAND_TIMEOUT_SECONDS * 1_000L,
+    ): CommandOutput {
+        // 画面破棄で中断された操作に続く再スキャンでは、子プロセスを起動しない。
+        if (Thread.currentThread().isInterrupted) {
+            return CommandOutput(-1, "", "interrupted", rootUnavailable = false)
+        }
         val process =
             try {
-                ProcessBuilder("su", "-c", command).start()
+                ProcessBuilder(command).start()
             } catch (error: Exception) {
                 return CommandOutput(-1, "", error.message.orEmpty(), rootUnavailable = true)
             }
+        runCatching { process.outputStream.close() }
 
+        val stdoutLock = Any()
+        val stderrLock = Any()
         val stdoutBuilder = StringBuilder()
         val stderrBuilder = StringBuilder()
-        val stderrThread = Thread {
-            runCatching {
-                BufferedReader(InputStreamReader(process.errorStream)).use { reader ->
-                    var line = reader.readLine()
-                    while (line != null) {
-                        stderrBuilder.append(line).append('\n')
-                        line = reader.readLine()
-                    }
-                }
-            }
-        }
-            .apply { start() }
+        val stdoutThread =
+            readStream("RootCmd-stdout", process.inputStream, stdoutLock, stdoutBuilder)
+        val stderrThread =
+            readStream("RootCmd-stderr", process.errorStream, stderrLock, stderrBuilder)
 
-        runCatching {
-            BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
-                var line = reader.readLine()
-                while (line != null) {
-                    stdoutBuilder.append(line).append('\n')
-                    line = reader.readLine()
-                }
+        try {
+            if (!process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)) {
+                terminateProcess(process, stdoutThread, stderrThread)
+                return CommandOutput(
+                    -1,
+                    readBuffer(stdoutLock, stdoutBuilder),
+                    "timeout",
+                    rootUnavailable = false,
+                )
             }
+            // 子孫プロセスがパイプを保持していても、出力の回収を無期限に待たない。
+            stdoutThread.join(NORMAL_STREAM_JOIN_MS)
+            stderrThread.join(NORMAL_STREAM_JOIN_MS)
+            closeStreams(process)
+        } catch (_: InterruptedException) {
+            terminateProcess(process, stdoutThread, stderrThread)
+            Thread.currentThread().interrupt()
+            return CommandOutput(-1, "", "interrupted", rootUnavailable = false)
         }
-
-        val finished = process.waitFor(COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        if (!finished) {
-            process.destroyForcibly()
-            stderrThread.join(500)
-            return CommandOutput(-1, stdoutBuilder.toString(), "timeout", rootUnavailable = false)
-        }
-        stderrThread.join(500)
 
         val exitCode = process.exitValue()
-        val stderr = stderrBuilder.toString().trim()
+        val stdout = readBuffer(stdoutLock, stdoutBuilder)
+        val stderr = readBuffer(stderrLock, stderrBuilder).trim()
         val denied =
             exitCode == 126 ||
                 exitCode == 127 ||
@@ -130,7 +140,45 @@ internal object RootProcessManager {
                     (stderr.contains("permission denied", ignoreCase = true) ||
                         stderr.contains("not allowed", ignoreCase = true) ||
                         stderr.contains("not found", ignoreCase = true) ||
-                        stdoutBuilder.isEmpty()))
-        return CommandOutput(exitCode, stdoutBuilder.toString(), stderr, rootUnavailable = denied)
+                        stdout.isEmpty()))
+        return CommandOutput(exitCode, stdout, stderr, rootUnavailable = denied)
+    }
+
+    private fun readStream(
+        name: String,
+        stream: InputStream,
+        lock: Any,
+        output: StringBuilder,
+    ): Thread =
+        thread(isDaemon = true, name = name) {
+            runCatching {
+                stream.bufferedReader().use { reader ->
+                    val buffer = CharArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val count = reader.read(buffer)
+                        if (count < 0) break
+                        synchronized(lock) { output.appendRange(buffer, 0, count) }
+                    }
+                }
+            }
+        }
+
+    private fun readBuffer(lock: Any, output: StringBuilder): String =
+        synchronized(lock) { output.toString() }
+
+    private fun terminateProcess(process: Process, stdoutThread: Thread, stderrThread: Thread) {
+        runCatching { process.destroyForcibly() }
+        closeStreams(process)
+        runCatching { process.waitFor(200, TimeUnit.MILLISECONDS) }
+        stdoutThread.interrupt()
+        stderrThread.interrupt()
+        runCatching { stdoutThread.join(ABORT_STREAM_JOIN_MS) }
+        runCatching { stderrThread.join(ABORT_STREAM_JOIN_MS) }
+    }
+
+    private fun closeStreams(process: Process) {
+        runCatching { process.inputStream.close() }
+        runCatching { process.errorStream.close() }
+        runCatching { process.outputStream.close() }
     }
 }
