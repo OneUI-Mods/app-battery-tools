@@ -4,7 +4,7 @@
 
 [日本語](README.md) · [English](README.en.md)
 
-対象アプリごとの不要な電池・メモリ消費を抑えるVector / Xposedモジュールです。v0.9.13はAndroid 15〜17（targetSdk 37）、libxposed API 102に対応します。
+対象アプリごとの不要な電池・メモリ消費を抑えるVector / Xposedモジュールです。v0.9.14はAndroid 15〜17（targetSdk 37）、libxposed API 102に対応します。
 
 安定版は [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) または [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest) からインストール・更新できます。
 

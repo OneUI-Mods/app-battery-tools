@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Bundle
 import android.os.Looper
 import android.util.Log
+import dev.ryuya.xposedkit.snapshotElements
 import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
@@ -32,7 +33,8 @@ internal class GalaxyStoreHooks(
     }
 
     // 次のクラスローダーにはプラットフォームのオブジェクトとプレーヤーへの弱参照だけを渡す。
-    fun handoff(): Array<Any?> = arrayOf(visible, stopped.map { WeakReference(it) }.toTypedArray())
+    fun handoff(): Array<Any?> =
+        arrayOf(visible, stopped.snapshotElements().map { WeakReference(it) }.toTypedArray())
 
     fun install(config: Bundle) {
         check(Application.getProcessName() == Targets.GALAXY_STORE)
@@ -75,7 +77,7 @@ internal class GalaxyStoreHooks(
                     if (!enabled || failed) return
                     safely {
                         var count = 0
-                        for (entry in previews().toList()) {
+                        for (entry in previews().snapshotElements()) {
                             if (!isPreview(entry)) continue
                             val instance = player.invoke(entry) ?: continue
                             if (state.invoke(instance) == STATE_IDLE) continue
@@ -128,7 +130,10 @@ internal class GalaxyStoreHooks(
                 safely {
                     // 初回のライフサイクル通知まではストアの再生判定に従う。
                     if (enabled && !failed && visible == false) {
-                        block = previews().any { isPreview(it) && player.invoke(it) === instance }
+                        block =
+                            previews().snapshotElements().any {
+                                isPreview(it) && player.invoke(it) === instance
+                            }
                     }
                     if (!block && instance in stopped) {
                         if (state.invoke(instance) == STATE_IDLE) prepare.invoke(instance)
