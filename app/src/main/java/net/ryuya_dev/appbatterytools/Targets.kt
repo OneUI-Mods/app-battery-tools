@@ -1,6 +1,6 @@
 package net.ryuya_dev.appbatterytools
 
-/** New targets are explicitly reviewed; no global location or alarm interception. */
+/** 確認済みの対象ごとに操作と設定を定義する。 */
 object Targets {
     const val DIGIPOLICE = "jp.co.dawncorp.DigiPolice"
     const val CERTIFICATE = "70c0b904316960cb6797e20dc94ea7d96e39a0606b653f10c9367696e161fbd7"
@@ -18,7 +18,12 @@ object Targets {
         val rule: String,
         val detail: Int,
         val options: List<Option>,
-    )
+    ) {
+        /** 専用の設定を持つ対象だけがバックグラウンド GPU 解放を利用する。 */
+        val backgroundGraphicsOption: Option? = options.singleOrNull {
+            it.key.endsWith("_bg_gpu_trim")
+        }
+    }
 
     const val WINDOWS = "com.microsoft.appmanager"
     const val GOVEE = "com.govee.home"

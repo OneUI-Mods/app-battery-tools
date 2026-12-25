@@ -49,6 +49,8 @@ internal class WallpaperTrimHooks(
         if (++trimmed == 1) report("active", null, 1)
     }
 
+    private val scratch = IdleTrimTask(main, idleScratchTrim)
+
     private val rendererClass = Class.forName("android.graphics.HardwareRenderer")
     private val trimMemory =
         rendererClass.getDeclaredMethod("trimMemory", Int::class.javaPrimitiveType).apply {
@@ -80,7 +82,7 @@ internal class WallpaperTrimHooks(
         module.onRetire {
             retired = true
             main.removeCallbacks(trim)
-            main.removeCallbacks(idleScratchTrim)
+            scratch.retire()
             handles.forEach { runCatching { it.unhook() } }
             handles.clear()
             hidden.clear()
@@ -97,11 +99,11 @@ internal class WallpaperTrimHooks(
                     engines.add(engine)
                     if (visible) hidden.remove(engine) else hidden.add(engine)
                     main.removeCallbacks(trim)
-                    main.removeCallbacks(idleScratchTrim)
+                    scratch.cancel()
                     if (hidden.size >= engines.size) {
                         main.postDelayed(trim, TRIM_DELAY_MS)
                     } else if (visible) {
-                        main.postDelayed(idleScratchTrim, IDLE_SCRATCH_DELAY_MS)
+                        scratch.schedule(IDLE_SCRATCH_DELAY_MS)
                     }
                 }
                 result
@@ -112,8 +114,7 @@ internal class WallpaperTrimHooks(
                 module.hook(unlock).intercept { chain ->
                     val result = chain.proceed()
                     if (retired) return@intercept result
-                    main.removeCallbacks(idleScratchTrim)
-                    main.postDelayed(idleScratchTrim, IDLE_SCRATCH_DELAY_MS)
+                    scratch.schedule(IDLE_SCRATCH_DELAY_MS)
                     result
                 }
         }

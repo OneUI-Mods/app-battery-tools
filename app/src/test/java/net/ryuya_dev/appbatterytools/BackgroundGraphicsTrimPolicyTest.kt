@@ -27,4 +27,36 @@ class BackgroundGraphicsTrimPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun unknownWindowNeverAllowsFullTrim() {
+        assertFalse(BackgroundGraphicsTrimPolicy.shouldTrim(0, null))
+        assertFalse(KeyboardTrimPolicy.canTrim(false, null))
+        assertFalse(KeyboardTrimPolicy.canTrim(null, false))
+        assertFalse(KeyboardTrimPolicy.canTrim(true, false))
+        assertTrue(KeyboardTrimPolicy.canTrim(false, false))
+        assertTrue(KeyboardTrimPolicy.canTrim(false, true))
+    }
+
+    @Test
+    fun backgroundHooksRequireExplicitGraphicsSetting() {
+        for (name in
+            listOf(
+                Targets.WINDOWS,
+                Targets.GOVEE,
+                Targets.SESAME,
+                Targets.ECOVACS,
+                Targets.LANDROP,
+                Targets.WEATHER,
+                Targets.SMARTTHINGS,
+                Targets.TAPO,
+            )) {
+            assertTrue(checkNotNull(Targets.find(name)).backgroundGraphicsOption == null)
+        }
+        assertTrue(
+            Targets.all
+                .filter { it.rule == BackgroundGraphicsTrimPolicy.RULE }
+                .all { it.backgroundGraphicsOption != null },
+        )
+    }
 }

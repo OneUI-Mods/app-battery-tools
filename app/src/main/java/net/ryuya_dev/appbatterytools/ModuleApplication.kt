@@ -12,7 +12,7 @@ class ModuleApplication : Application() {
                 .setPrecondition { _, _ -> isMaterialYouEnabled(this) }
                 .build()
         DynamicColors.applyToActivitiesIfAvailable(this, options)
-        ConfigurationAccess.grant(this)
+        PackageChangedReceiver().register(this)
         FrameworkServiceConnection.register(this)
     }
 }

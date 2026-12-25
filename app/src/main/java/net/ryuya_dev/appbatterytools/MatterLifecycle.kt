@@ -1,8 +1,6 @@
 package net.ryuya_dev.appbatterytools
 
-/**
- * No native calls under this monitor; an in-flight creator must finish before a pending release.
- */
+/** このロック内ではネイティブ処理を呼ばず、進行中の生成が終わるまで解放を保留する。 */
 internal class MatterLifecycle {
     private var creators = 0
     private var requested = false

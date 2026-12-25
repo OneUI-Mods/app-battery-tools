@@ -17,13 +17,13 @@
 }
 
 # AndroidManifest 登録コンポーネント
--keep class net.ryuya_dev.appbatterytools.ModuleApplication { *; }
--keep class net.ryuya_dev.appbatterytools.MainActivity { *; }
--keep class net.ryuya_dev.appbatterytools.LicensesActivity { *; }
--keep class net.ryuya_dev.appbatterytools.ModuleProvider { *; }
--keep class net.ryuya_dev.appbatterytools.ConfigurationAccessReceiver { *; }
--keep class net.ryuya_dev.appbatterytools.PackageChangedReceiver { *; }
--keep class io.github.libxposed.service.XposedProvider { *; }
+-keep class net.ryuya_dev.appbatterytools.ModuleApplication { public <init>(); }
+-keep class net.ryuya_dev.appbatterytools.MainActivity { public <init>(); }
+-keep class net.ryuya_dev.appbatterytools.LicensesActivity { public <init>(); }
+-keep class net.ryuya_dev.appbatterytools.ModuleProvider { public <init>(); }
+-keep class net.ryuya_dev.appbatterytools.BootReceiver { public <init>(); }
+-keep class net.ryuya_dev.appbatterytools.ConfigurationAccessReceiver { public <init>(); }
+-keep class io.github.libxposed.service.XposedProvider { public <init>(); }
 
 # 自アプリ C JNI (Java_net_ryuya_1dev_appbatterytools_NativeHeapPurge_nativePurge) を保持
 -keep class net.ryuya_dev.appbatterytools.NativeHeapPurge {
@@ -38,11 +38,6 @@
 -keep class io.github.libxposed.service.I*$* { *; }
 -keep class io.github.libxposed.service.* implements android.os.Parcelable {
     public static final ** CREATOR;
-}
-
-# DexKit JNI (libdexkit.so) から直接参照される native メソッドを保持
--keep class org.luckypray.dexkit.** {
-    native <methods>;
 }
 
 # compileOnly 依存に対する警告抑止

@@ -2,7 +2,7 @@ package net.ryuya_dev.appbatterytools
 
 import java.util.IdentityHashMap
 
-/** Short ownership bookkeeping; no thread, timer, retained completed owner, or long-held lock. */
+/** 所有関係だけを短時間記録し、完了した所有者は保持しない。スレッドやタイマーは使わない。 */
 internal class ResourceHandoffs<R : Any> {
     internal class State<R : Any> {
         var active = 0
@@ -36,7 +36,7 @@ internal class ResourceHandoffs<R : Any> {
         }
     }
 
-    /** A concurrent subscription may adopt the resource. Decide only after all calls return. */
+    /** 並行する購読が資源を引き取る可能性があるため、全呼び出しの終了後に判定する。 */
     @Synchronized
     fun finish(ticket: Ticket<R>, release: (R) -> Unit): List<Exception> {
         check(!ticket.finished)

@@ -6,7 +6,7 @@ import java.security.MessageDigest
 import java.util.zip.ZipFile
 import org.luckypray.dexkit.DexKitBridge
 
-/** Resolve both sides of the same location registration; ambiguity disables this fix. */
+/** 同じ位置情報購読の登録と解除を特定し、候補を絞り込めない場合は補正しない。 */
 internal object DigiPoliceDiscovery {
     fun explore(apk: String, files: List<String>): Map<String, String?> {
         System.loadLibrary("dexkit")
@@ -62,7 +62,7 @@ internal object DigiPoliceDiscovery {
                             listOf("Listener must not be null", "Listener type must not be empty"),
                         )
                 }
-            // A direct upstream cleanup no longer needs our patch. Keep the terminal result cached.
+            // 対象自身に解除処理がある場合は補正不要として結果を保存する。
             check(
                 service.methods.none { method ->
                     method.name == "onDestroy" &&
@@ -85,8 +85,8 @@ internal object DigiPoliceDiscovery {
     }
 
     private fun reviewedSettings(apks: List<String>): Boolean {
-        // DexKit proves Java contracts, not Dart AOT semantics. Do not let an obsolete setting
-        // disable notifications after the target changes its settings model.
+        // DexKit で確認できる範囲は Java 側の契約で、Dart の AOT コードの動作は含まれない。
+        // 設定方式が変わった際に古い設定で通知を無効にしない。
         val entry = "lib/${Build.SUPPORTED_ABIS.first()}/libapp.so"
         for (apk in apks) ZipFile(apk).use { zip ->
             val library = zip.getEntry(entry) ?: return@use

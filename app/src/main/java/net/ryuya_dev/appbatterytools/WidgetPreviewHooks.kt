@@ -22,8 +22,8 @@ internal class WidgetPreviewHooks(
 ) {
     private val handles = mutableListOf<HookHandle>()
     private var reduced = 0
-    @Volatile private var wrapped = 0
-    private val icons = LazyAppIcons(ICON_CACHE_BYTES)
+    private val replacements = WeakIdentitySet()
+    private val icons = LazyAppIcons(ICON_CACHE_BYTES, replacements)
 
     private class ReducedPreview(
         private val bitmap: Bitmap,
@@ -64,10 +64,13 @@ internal class WidgetPreviewHooks(
             )
         val previous = Rect(original.bounds)
         original.setBounds(0, 0, bitmap.width, bitmap.height)
-        original.draw(Canvas(bitmap))
-        original.bounds = previous
+        try {
+            original.draw(Canvas(bitmap))
+        } finally {
+            original.bounds = previous
+        }
         if (++reduced == 1) report("active", null, 1)
-        return ReducedPreview(bitmap, width, height)
+        return ReducedPreview(bitmap, width, height).also { replacements.add(it) }
     }
 
     fun install() {
@@ -96,27 +99,28 @@ internal class WidgetPreviewHooks(
             PackageItemInfo::class.java.getDeclaredMethod("loadIcon", PackageManager::class.java)
         handles +=
             module.hook(icon).intercept { chain ->
-                val result = chain.proceed()
-                if (icons.isLoading) return@intercept result
-                val drawable = result as? Drawable ?: return@intercept result
+                if (icons.isLoading) return@intercept chain.proceed()
+                val info = chain.thisObject as? PackageItemInfo ?: return@intercept chain.proceed()
+                val manager = chain.args[0] as? PackageManager ?: return@intercept chain.proceed()
+                // レイヤー構成が既知なら、元画像を生成せずに代替オブジェクトを返す。
                 try {
-                    val lazy =
-                        icons.wrap(
-                            chain.thisObject as PackageItemInfo,
-                            chain.args[0] as PackageManager,
-                            drawable,
-                        )
-                    if (lazy !== drawable) {
-                        wrapped++
-                        if (++reduced == 1) report("active", null, 1)
+                    icons.fromCache(info, manager)?.let {
+                        return@intercept it
                     }
-                    lazy
-                } catch (failure: RuntimeException) {
-                    result
+                } catch (_: RuntimeException) {
+                    return@intercept chain.proceed()
+                }
+                val original = chain.proceed() as? Drawable ?: return@intercept null
+                try {
+                    val replacement = icons.wrap(info, manager, original)
+                    if (++reduced == 1) report("active", null, 1)
+                    replacement
+                } catch (_: RuntimeException) {
+                    original
                 }
             }
-        // 遅延読み込みアイコンがホストに残る間は、アプリの次回起動まで更新を見送る。
-        module.beforeRetirement { wrapped == 0 }
+        // プレビューとアイコンのどちらもホストから参照されなくなれば退役できる。
+        module.beforeRetirement { replacements.isEmpty() }
         module.onRetire { handles.asReversed().forEach { runCatching { it.unhook() } } }
     }
 

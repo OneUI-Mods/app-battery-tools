@@ -17,6 +17,11 @@ class DiscoveryBindingsTest {
         DiscoveryBindings.checked(mapOf("ready" to "wrong type"), setOf("enabled"))
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun descriptorCannotReplaceResetEpoch() {
+        DiscoveryBindings.checked(mapOf(ModuleProvider.KEY_RESET_EPOCH to "1"), emptySet())
+    }
+
     @Test
     fun distinctDescriptorKeysRetainTheirValue() {
         val bindings = mapOf("weather_timer_field" to "Lowner;->timer:Ljava/util/Timer;")

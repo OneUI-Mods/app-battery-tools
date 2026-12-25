@@ -8,7 +8,9 @@ class WeakIdentitySetTest {
     fun duplicateIdentityIsRecognized() {
         val set = WeakIdentitySet()
         val value = Any()
+        assertTrue(set.isEmpty())
         assertTrue(set.add(value))
+        assertFalse(set.isEmpty())
         assertFalse(set.add(value))
     }
 

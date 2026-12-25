@@ -25,10 +25,16 @@ import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
 import java.util.IdentityHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import net.ryuya_dev.appbatterytools.startup.FirstUnlockGate
+import net.ryuya_dev.appbatterytools.startup.guardStartup
+
+/** attach 直後は Context 側の参照が未設定でも、呼び出し先の Application は既に使える。 */
+internal inline fun <T : Any> startupApplication(attached: T?, fallback: () -> T?): T? =
+    attached ?: fallback()
 
 /** 対象アプリの初期化とホットリロードを管理し、許可されたフックを登録する。 */
 class HookEntry : XposedModule() {
     private var lifecyclePrepared = false
+    private val reconnectScheduled = AtomicBoolean()
     private var initialized = false
     private val firstUnlock = FirstUnlockGate()
     private val session = BatteryHookSession(this)
@@ -47,7 +53,8 @@ class HookEntry : XposedModule() {
     private var activeGuard: AppCrashGuard? = null
     private var healthyRunnable: Runnable? = null
 
-    override fun onPackageReady(param: PackageReadyParam) {
+    override fun onPackageReady(param: PackageReadyParam): Unit = guardStartup {
+        if (retired || lifecyclePrepared) return
         if (ProcessGuards.isIsolatedProcess()) {
             if (param.isFirstPackage) detach()
             return
@@ -63,11 +70,8 @@ class HookEntry : XposedModule() {
                     isFirstPackage = true,
                     requireMainProcess = param.packageName == Targets.GALAXY_STORE,
                 )
-        ) {
-            if (param.isFirstPackage) detach()
+        )
             return
-        }
-        if (lifecyclePrepared) return
         NativeHeapPurge.configure(moduleApplicationInfo)
         Log.i(
             "AppBatteryTools",
@@ -77,24 +81,31 @@ class HookEntry : XposedModule() {
         if (param.packageName == Targets.GOVEE) {
             // 保護された起動処理がリフレクションで Application.attach を呼ぶため、
             // 起動処理と Instrumentation へのフックを避け、アプリ生成後に一度だけ確認する。
-            Handler(Looper.getMainLooper()).post {
-                val ready = currentApplication()
-                if (ready?.baseContext != null && ready.packageName == Targets.GOVEE) {
-                    initialize(ready)
-                } else Log.w("AppBatteryTools", "Protected application was not ready")
+            main.post {
+                guardStartup {
+                    val ready = currentApplication()
+                    if (ready?.baseContext != null && ready.packageName == Targets.GOVEE) {
+                        initialize(ready)
+                    } else Log.w("AppBatteryTools", "対象アプリの準備が完了していません")
+                }
             }
             return
         }
         val application = currentApplication()
-        if (application?.baseContext != null && Targets.find(application.packageName) != null) {
+        if (application?.baseContext != null && application.packageName == target.packageName) {
             initialize(application)
-            return
+            if (initialized) return
         }
         session
             .hook(Application::class.java.getDeclaredMethod("attach", Context::class.java))
             .intercept { chain ->
                 val result = chain.proceed()
-                initialize(chain.args[0] as Context)
+                guardStartup {
+                    val context = chain.args[0] as Context
+                    if (context.packageName == target.packageName) {
+                        initialize(context, chain.thisObject as? Application)
+                    }
+                }
                 result
             }
         // API 102 では Application.attach の後に PackageReady が届く場合がある。
@@ -106,19 +117,21 @@ class HookEntry : XposedModule() {
                     .getDeclaredMethod("callApplicationOnCreate", Application::class.java),
             )
             .intercept { chain ->
-                val context = chain.args[0] as Application
-                initialize(context)
+                guardStartup {
+                    val app = chain.args[0] as Application
+                    if (app.packageName == target.packageName) initialize(app)
+                }
                 chain.proceed()
             }
     }
 
     override fun onHotReloading(param: HotReloadingParam): Boolean =
-        MainThreadReload.run(main) handOff@{
+        MainThreadReload.retire(main) handOff@{
             if (retired) return@handOff false
             val context = readyHost ?: reconnectHost ?: return@handOff false
             if (
                 !session.tryRetire {
-                    val state = storeHooks?.handoff()
+                    val state = storeHooks?.handoff() ?: storeState
                     param.setSavedInstanceState(
                         if (state == null) context else arrayOf(context, state),
                     )
@@ -128,16 +141,17 @@ class HookEntry : XposedModule() {
             retired = true
             firstUnlock.cancel()
             pendingOldHooks.unhookAll()
-            cancelHealthyTimer()
-            activeGuard = null
+            disarmActiveGuard()
             stopObservingDiscovery(context)
             main.removeCallbacksAndMessages(null)
             onInstalled = null
             true
         }
 
-    override fun onHotReloaded(param: HotReloadedParam) {
+    override fun onHotReloaded(param: HotReloadedParam): Unit = guardStartup {
+        if (!reconnectScheduled.compareAndSet(false, true)) return
         pendingOldHooks.track(param.oldHookHandles)
+        var accepted = false
         try {
             NativeHeapPurge.configure(moduleApplicationInfo)
             val saved = param.savedInstanceState
@@ -146,25 +160,27 @@ class HookEntry : XposedModule() {
             storeState = handoff?.getOrNull(1) as? Array<*>
             check(Targets.find(context.packageName) != null)
             reconnectHost = context
-            check(
-                MainThreadReload.run(main) {
-                    lifecyclePrepared = true
-                    onInstalled = {
-                        reconnectHost = null
-                        Log.i(
-                            "AppBatteryTools",
-                            "ONEUI_MODS_HOT_RELOAD package=${BuildConfig.APPLICATION_ID} " +
-                                "version=${BuildConfig.VERSION_CODE} pid=${Process.myPid()}",
-                        )
+            accepted =
+                MainThreadReload.install(main, { !retired && reconnectHost === context }) {
+                    guardStartup {
+                        lifecyclePrepared = true
+                        onInstalled = {
+                            reconnectHost = null
+                            Log.i(
+                                "AppBatteryTools",
+                                "ONEUI_MODS_HOT_RELOAD package=${BuildConfig.APPLICATION_ID} " +
+                                    "version=${BuildConfig.VERSION_CODE} pid=${Process.myPid()}",
+                            )
+                        }
+                        pendingOldHooks.unhookAfter { initialize(context) }
                     }
-                    pendingOldHooks.unhookAfter { initialize(context) }
-                    true
-                },
-            ) {
-                "Battery host main thread was unavailable"
-            }
+                }
+            check(accepted) { "メインスレッドへの再接続を予約できませんでした" }
         } finally {
-            pendingOldHooks.unhookAll()
+            if (!accepted) {
+                pendingOldHooks.unhookAll()
+                reconnectScheduled.set(false)
+            }
         }
     }
 
@@ -173,78 +189,104 @@ class HookEntry : XposedModule() {
             Class.forName("android.app.ActivityThread")
                 .getDeclaredMethod("currentApplication")
                 .invoke(null) as? Application
-        } catch (_: ReflectiveOperationException) {
+        } catch (_: Exception) {
+            null
+        } catch (_: LinkageError) {
             null
         }
 
-    private fun initialize(context: Context) {
+    private fun initialize(context: Context, attached: Application? = null): Unit = guardStartup {
         if (retired || initialized || Targets.find(context.packageName) == null) return
-        firstUnlock.run(context) { initializeUnlocked(context) }
+        val app =
+            startupApplication(attached) {
+                context as? Application ?: context.applicationContext as? Application
+            } ?: return
+        if (app.packageName != context.packageName) return
+        firstUnlock.run(app) { initializeUnlocked(app) }
     }
 
-    private fun initializeUnlocked(context: Context) {
-        if (retired || initialized) return
-        try {
-            tryInstall(context)
-        } catch (error: Exception) {
-            if (!accessRequested) {
-                accessRequested = true
-                val request =
-                    Intent(ConfigurationAccess.REQUEST)
-                        .setComponent(
-                            ComponentName(
-                                BuildConfig.APPLICATION_ID,
-                                ConfigurationAccessReceiver::class.java.name,
-                            ),
-                        )
-                context.sendOrderedBroadcast(
-                    request,
-                    null,
-                    BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle(),
-                    object : BroadcastReceiver() {
-                        override fun onReceive(ignored: Context?, intent: Intent?) {
-                            try {
-                                tryInstall(context)
-                            } catch (failure: Exception) {
-                                report(context, "error", failure)
-                            }
-                        }
-                    },
-                    Handler(Looper.getMainLooper()),
-                    0,
-                    null,
-                    null,
-                )
-            } else report(context, "error", error)
-        } catch (error: LinkageError) {
-            report(context, "error", error)
-        }
-    }
-
-    private fun tryInstall(context: Context) {
-        // 別の初期化経路で登録が完了した後に権限の応答が届く場合がある。
-        if (retired || initialized) return
-        if (install(context)) {
-            finishInstallation(context)
-            return
-        }
-        if (discoveryObserver != null) return
-        val observer =
-            object : ContentObserver(Handler(Looper.getMainLooper())) {
-                override fun onChange(selfChange: Boolean) {
-                    initializeUnlocked(context)
+    private fun initializeUnlocked(app: Application) {
+        guardStartup(
+            { error ->
+                stopObservingDiscovery(app)
+                report(app, "error", error)
+            },
+        ) {
+            if (retired || initialized) return
+            if (tryInstall(app)) return
+            if (discoveryObserver != null) return
+            val observer =
+                object : ContentObserver(main) {
+                    override fun onChange(selfChange: Boolean) {
+                        if (discoveryObserver === this) initializeUnlocked(app)
+                    }
                 }
+            app.contentResolver.registerContentObserver(
+                ModuleProvider.discoveryUri(app.packageName),
+                false,
+                observer,
+            )
+            discoveryObserver = observer
+            // 初回の読み取りから監視登録までの間に探索が完了した場合に備える。
+            tryInstall(app)
+        }
+    }
+
+    private fun requestAccess(app: Application) {
+        accessRequested = true
+        val request =
+            Intent(ConfigurationAccess.REQUEST)
+                .setComponent(
+                    ComponentName(
+                        BuildConfig.APPLICATION_ID,
+                        ConfigurationAccessReceiver::class.java.name,
+                    ),
+                )
+        app.sendOrderedBroadcast(
+            request,
+            null,
+            BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle(),
+            object : BroadcastReceiver() {
+                override fun onReceive(ignored: Context?, intent: Intent?) {
+                    initializeUnlocked(app)
+                }
+            },
+            main,
+            0,
+            null,
+            null,
+        )
+    }
+
+    /** 探索の完了通知が必要なときだけ偽を返す。設定アクセスの再試行は一度に限る。 */
+    private fun tryInstall(app: Application): Boolean {
+        if (retired || initialized) return true
+        val config =
+            try {
+                checkNotNull(callModuleProvider(app, "settings", app.packageName, null))
+            } catch (failure: Exception) {
+                if (accessRequested) throw failure
+                stopObservingDiscovery(app)
+                requestAccess(app)
+                return true
             }
-        context.contentResolver.registerContentObserver(ModuleProvider.URI, false, observer)
-        discoveryObserver = observer
-        // 初回の読み取りから監視登録までの間に探索が完了した場合に備える。
-        if (install(context)) finishInstallation(context)
+        if (
+            !config.getBoolean("ready") && DiscoveryReadiness.pending(config.getString("discovery"))
+        ) {
+            report(app, "not_ready")
+            return false
+        }
+        // ここからの登録失敗を探索待ちとして再実行しない。
+        stopObservingDiscovery(app)
+        if (config.getBoolean("ready")) install(app, config) else report(app, "unsupported")
+        finishInstallation(app)
+        return true
     }
 
     private fun stopObservingDiscovery(context: Context) {
         val observer = discoveryObserver ?: return
+        discoveryObserver = null
         runCatching { context.contentResolver.unregisterContentObserver(observer) }
-            .onSuccess { discoveryObserver = null }
             .onFailure { Log.w("AppBatteryTools", "探索結果の監視を解除できませんでした", it) }
     }
 
@@ -252,8 +294,7 @@ class HookEntry : XposedModule() {
         // 監視の解除に失敗しても、登録済みのフックを再度インストールしない。
         initialized = true
         readyHost = context
-        stopObservingDiscovery(context)
-        session.scheduleAutoDeopt(context)
+        guardStartup { session.scheduleAutoDeopt(context) }
         scheduleHealthyConfirmation()
         onInstalled?.also { onInstalled = null }?.invoke()
     }
@@ -265,14 +306,9 @@ class HookEntry : XposedModule() {
         val pid = Process.myPid()
         val task = Runnable {
             healthyRunnable = null
-            if (retired) return@Runnable
-            runCatching { guard.healthy(pid) }
-                .onFailure { error ->
-                    Log.w(
-                        "AppBatteryTools",
-                        "Failed to mark CrashGuard healthy: ${error.javaClass.simpleName}",
-                    )
-                }
+            if (retired || activeGuard !== guard) return@Runnable
+            activeGuard = null
+            guard.healthyAsync(pid)
         }
         healthyRunnable = task
         main.postDelayed(task, AppCrashGuard.HEALTHY_DELAY_MS)
@@ -289,7 +325,7 @@ class HookEntry : XposedModule() {
         cancelHealthyTimer()
         val guard = activeGuard ?: return
         activeGuard = null
-        runCatching { guard.disarm(Process.myPid()) }
+        guard.disarmAsync(Process.myPid())
     }
 
     /** 対象ホスト向け CrashGuard の判定を行い、フック登録の可否を返す。 */
@@ -338,14 +374,7 @@ class HookEntry : XposedModule() {
             client.call(method, arg, extras)
         }
 
-    private fun install(context: Context): Boolean {
-        val config = callModuleProvider(context, "settings", context.packageName, null)
-        if (config == null || !config.getBoolean("ready")) {
-            val pending =
-                config == null || DiscoveryReadiness.pending(config.getString("discovery"))
-            report(context, if (pending) "not_ready" else "unsupported")
-            return !pending
-        }
+    private fun install(context: Application, config: Bundle) {
         val enabled =
             config.getBoolean("enabled") &&
                 when (context.packageName) {
@@ -360,9 +389,9 @@ class HookEntry : XposedModule() {
         val restoreStore = context.packageName == Targets.GALAXY_STORE && storeState != null
         if (!enabled && !restoreStore) {
             report(context, "disabled")
-            return true
+            return
         }
-        if (!armCrashGuard(context, config)) return true
+        if (!armCrashGuard(context, config)) return
         try {
             // 起動時のフックを除外し、ここから対象アプリのフックだけを記録する。
             session.beginAutoDeopt(
@@ -393,7 +422,6 @@ class HookEntry : XposedModule() {
             disarmActiveGuard()
             throw error
         }
-        return true
     }
 
     /** 元の引数と戻り値を維持し、エリアサービス自身が登録した位置情報の購読だけを解除する。 */
@@ -572,7 +600,11 @@ class HookEntry : XposedModule() {
         error: Throwable? = null,
         released: Int? = null,
     ) {
-        try {
+        guardStartup(
+            { error ->
+                Log.w("AppBatteryTools", "診断情報を送信できませんでした", error)
+            },
+        ) {
             callModuleProvider(
                 context,
                 "report",
@@ -582,11 +614,6 @@ class HookEntry : XposedModule() {
                     if (error != null) putString("error", error.javaClass.simpleName)
                     released?.let { putInt("released", it) }
                 },
-            )
-        } catch (unavailable: Exception) {
-            Log.w(
-                "AppBatteryTools",
-                "Diagnostic provider unavailable: ${unavailable.javaClass.simpleName}",
             )
         }
     }

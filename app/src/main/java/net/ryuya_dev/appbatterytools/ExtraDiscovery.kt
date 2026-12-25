@@ -4,15 +4,15 @@ import android.annotation.SuppressLint
 import java.lang.reflect.Modifier
 import org.luckypray.dexkit.DexKitBridge
 
-/** Semantic proofs are serialized once per installed generation, never scanned in a hook. */
+/** 導入世代ごとに解析結果を一度だけ保存し、フック内での再探索を避ける。 */
 internal object ExtraDiscovery {
-    @SuppressLint("DuplicateCreateDexKit") // Provider's durable generation cache calls this once.
+    @SuppressLint("DuplicateCreateDexKit") // プロバイダーの世代別キャッシュを作成するときだけ呼び出す。
     fun explore(
         packageName: String,
         apk: String,
         framework: String = CameraWorkerDiscovery.FRAMEWORK,
     ): Map<String, String?> {
-        // These two policies own Android BLE registrations, not protected/obfuscated app methods.
+        // この二つの対象では Android の BLE 登録だけを扱い、難読化されたメソッドに触れない。
         if (packageName == Targets.GOVEE || packageName == Targets.SESAME)
             return mapOf("contract" to "android-ble-wifi")
         if (packageName == Targets.WALLPAPER) return mapOf("contract" to "android-wallpaper-trim")
@@ -180,7 +180,7 @@ internal object ExtraDiscovery {
                     it.usingStrings.contains("ChipDeviceController already null")
             }
         check(destroy.invokes.any { it.name == "stopDnssd" })
-        // An upstream fix supersedes ours; do not install a second lifecycle owner.
+        // 対象自身の修正を優先し、ライフサイクルの管理を重複させない。
         check(
             destroy.invokes.none { it.name == "release" && it.declaredClassName == lock.typeName },
         )

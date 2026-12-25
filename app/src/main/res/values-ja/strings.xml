@@ -28,7 +28,9 @@
   <string name="state_guard_blocked">保護モードで停止中（連続クラッシュを検知・リセットで解除）</string>
   <string name="state_waiting">対象アプリの起動待ち</string>
   <string name="reset_guard_and_cache">保護状態と解析キャッシュをリセット</string>
-  <string name="reset_guard_done">保護状態と解析キャッシュをリセットし、再探索を開始しました</string>
+  <string name="reset_guard_done">リセットを受け付けました。キャッシュ削除後に解析を再開します。</string>
+  <string name="reset_guard_failed">リセットを開始できませんでした。</string>
+  <string name="state_interrupted_limit">解析が3回中断したため停止しました。再試行するには解析キャッシュをリセットしてください。</string>
   <string name="guard_blocked_summary">連続クラッシュ検知により次のアプリでフックを自動抑止中です: %1$s。原因解消後に下のリセットを押して対象アプリを再起動してください。</string>
   <string name="status_format">解析: %1$s
 フック: %2$s
@@ -85,7 +87,7 @@
   <string name="island_gpu_trim">待機中のGPUスクラッチキャッシュを回収する</string>
   <string name="island_detail">起動時に全アプリのアイコンを読み込む代わりに描画時だけ読み込み、ウィジェットプレビューを長辺256ピクセル以下に保ちます。さらにCoil画像メモリキャッシュ上限を16 MBに抑え、オーバーレイ変形から5秒後に解放可能なGPUスクラッチ領域を回収します。ピル表示や動作は維持します。</string>
   <string name="bg_gpu_trim">バックグラウンド待機時にGPU・グリフキャッシュを解放</string>
-  <string name="bg_gpu_trim_detail">アプリの画面がすべて非表示になってから8秒後に、未解放のGPUテクスチャ・グリフキャッシュ・非表示描画コンテキストを回収します。バックグラウンド再生・PiP・通知・画面状態は維持します。</string>
+  <string name="bg_gpu_trim_detail">アプリの画面がすべて非表示になってから1.5秒後に、未解放のGPUテクスチャ・グリフキャッシュ・非表示描画コンテキストを回収します。バックグラウンド再生・PiP・通知・画面状態は維持します。</string>
     <string name="store_banner">画面を離れたらバナー動画を停止</string>
     <string name="store_banner_detail">Galaxy Storeが見えなくなったらトップ画面のバナー動画を停止し、デコーダーを解放します。ストアに戻った後の再生とアプリの更新は通常どおりです。設定はGalaxy Storeの再起動後に反映されます。</string>
   <string name="zombie_ready_title">ゾンビプロセスの検知</string>

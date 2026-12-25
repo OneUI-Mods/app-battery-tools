@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import dev.ryuya.xposedkit.CrashGuardPolicy
 import dev.ryuya.xposedkit.CrashGuardState
 import java.io.File
@@ -49,6 +50,7 @@ internal class AppCrashGuard(
         val hostVersion: Long = -1L,
         val fingerprint: String = "",
         val resetEpoch: Long = -1L,
+        val attempt: Long = 0L,
         val pending: Boolean = false,
         val pendingSince: Long = 0L,
         val crashes: Int = 0,
@@ -70,6 +72,7 @@ internal class AppCrashGuard(
         }
     }
 
+    @Volatile private var armedAttempt = 0L
     private val sanitizedProcess = sanitizeProcessName(processName)
     private val stateFile = File(directory, "guard_${sanitizedProcess}.properties")
     private val lockFile = File(directory, "guard_${sanitizedProcess}.lock")
@@ -89,6 +92,12 @@ internal class AppCrashGuard(
     ): Decision = locked {
         val now = clock()
         val current = readSnapshot()
+        // 同じ PID で再登録されても、前の世代の遅延書き込みが新しい保護状態を消さないようにする。
+        fun saveAttempt(snapshot: Snapshot) {
+            val next = current.attempt + 1
+            writeSnapshot(snapshot.copy(attempt = next))
+            armedAttempt = next
+        }
         val sameGeneration =
             current.moduleVersion == moduleVersion &&
                 current.hostVersion == hostVersion &&
@@ -108,7 +117,7 @@ internal class AppCrashGuard(
                         lastExitTimestamp = exits.maxOfOrNull { it.timestampMs } ?: 0L,
                     )
                     .resetCrashes()
-            writeSnapshot(fresh)
+            saveAttempt(fresh)
             return@locked Decision(
                 allowed = !fresh.blocked,
                 crashes = fresh.crashes,
@@ -128,7 +137,7 @@ internal class AppCrashGuard(
         // 同一プロセスでのホットリロードや再初期化はクラッシュとして計上しない。
         if (current.pid == pid) {
             val refreshed = current.copy(pending = true, pendingSince = now)
-            writeSnapshot(refreshed)
+            saveAttempt(refreshed)
             return@locked Decision(
                 allowed = true,
                 crashes = refreshed.crashes,
@@ -204,7 +213,7 @@ internal class AppCrashGuard(
                     pid = pid,
                     lastExitTimestamp = updatedExitTimestamp,
                 )
-            writeSnapshot(updated)
+            saveAttempt(updated)
             return@locked Decision(
                 allowed = !nextBlocked,
                 crashes = nextCrashes,
@@ -221,7 +230,7 @@ internal class AppCrashGuard(
                 pid = pid,
                 lastExitTimestamp = updatedExitTimestamp,
             )
-        writeSnapshot(restarted)
+        saveAttempt(restarted)
         Decision(
             allowed = !restarted.blocked,
             crashes = restarted.crashes,
@@ -229,19 +238,31 @@ internal class AppCrashGuard(
         )
     }
 
-    /** 起動から 15 秒間の安定稼働を確認した後に呼び出し、未完了フラグと連続クラッシュ回数を解除する。 */
-    fun healthy(pid: Int): Boolean = locked {
-        val current = readSnapshot()
-        if (current.pid != pid || current.blocked) return@locked false
-        writeSnapshot(current.resetCrashes().copy(pending = false, pendingSince = 0L))
-        true
+    /** 安定確認と登録中止の記録は同じ直列ワーカーに渡す。 */
+    fun healthyAsync(pid: Int) = finishAsync(pid, healthy = true)
+
+    fun disarmAsync(pid: Int) = finishAsync(pid, healthy = false)
+
+    private fun finishAsync(pid: Int, healthy: Boolean) {
+        val expected = armedAttempt
+        worker.execute {
+            runCatching { finish(pid, expected, healthy) }
+                .onFailure { Log.w("AppBatteryTools", "クラッシュ保護状態の更新に失敗しました", it) }
+        }
     }
 
-    /** フック登録の中止（プロセス自体は生存）時に未完了フラグだけを取り下げる。 */
-    fun disarm(pid: Int): Boolean = locked {
+    fun healthy(pid: Int): Boolean = finish(pid, armedAttempt, healthy = true)
+
+    fun disarm(pid: Int): Boolean = finish(pid, armedAttempt, healthy = false)
+
+    private fun finish(pid: Int, expected: Long, healthy: Boolean): Boolean = locked {
         val current = readSnapshot()
-        if (current.pid != pid || current.blocked || !current.pending) return@locked false
-        writeSnapshot(current.copy(pending = false, pendingSince = 0L))
+        if (
+            current.pid != pid || current.blocked || !current.pending || current.attempt != expected
+        )
+            return@locked false
+        val next = if (healthy) current.resetCrashes() else current
+        writeSnapshot(next.copy(pending = false, pendingSince = 0L))
         true
     }
 
@@ -270,6 +291,7 @@ internal class AppCrashGuard(
                 hostVersion = props.getProperty(KEY_HOST_VERSION)?.toLongOrNull() ?: -1L,
                 fingerprint = props.getProperty(KEY_FINGERPRINT).orEmpty(),
                 resetEpoch = props.getProperty(KEY_RESET_EPOCH)?.toLongOrNull() ?: -1L,
+                attempt = props.getProperty(KEY_ATTEMPT)?.toLongOrNull() ?: 0L,
                 pending = props.getProperty(KEY_PENDING)?.toBooleanStrictOrNull() ?: false,
                 pendingSince = props.getProperty(KEY_PENDING_SINCE)?.toLongOrNull() ?: 0L,
                 crashes =
@@ -293,6 +315,7 @@ internal class AppCrashGuard(
                 setProperty(KEY_HOST_VERSION, snapshot.hostVersion.toString())
                 setProperty(KEY_FINGERPRINT, snapshot.fingerprint)
                 setProperty(KEY_RESET_EPOCH, snapshot.resetEpoch.toString())
+                setProperty(KEY_ATTEMPT, snapshot.attempt.toString())
                 setProperty(KEY_PENDING, snapshot.pending.toString())
                 setProperty(KEY_PENDING_SINCE, snapshot.pendingSince.toString())
                 setProperty(KEY_CRASHES, snapshot.crashes.toString())
@@ -333,6 +356,7 @@ internal class AppCrashGuard(
         private const val KEY_HOST_VERSION = "hostVersion"
         private const val KEY_FINGERPRINT = "fingerprint"
         private const val KEY_RESET_EPOCH = "resetEpoch"
+        private const val KEY_ATTEMPT = "attempt"
         private const val KEY_PENDING = "pending"
         private const val KEY_PENDING_SINCE = "pendingSince"
         private const val KEY_CRASHES = "crashes"
@@ -341,6 +365,7 @@ internal class AppCrashGuard(
         private const val KEY_PID = "pid"
         private const val KEY_LAST_EXIT_TIMESTAMP = "lastExitTimestamp"
 
+        private val worker = BackgroundExecutors.serial("BatteryCrashGuard", idleMillis = 1_000)
         private val processLocks = ConcurrentHashMap<String, Any>()
 
         /** ホストの終了履歴を取得する。取得できない場合は従来の未完了判定を使う。 */

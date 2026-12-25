@@ -12,20 +12,25 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.util.LruCache
+import java.lang.ref.WeakReference
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/**
- * Icons whose pixels are read from the package only while they are drawn. The host keeps one icon
- * per launchable app for its whole lifetime but draws few of them, so only recently drawn icons
- * stay in a bounded cache. Adaptive icons stay adaptive, with the same layers present, so the
- * host's monochrome and layer handling is unchanged.
- */
-internal class LazyAppIcons(private val budgetBytes: Int) {
+/** アイコンの層構成と描画用の画像を分けて保持し、アダプティブアイコンの単色層も維持する。 */
+internal class LazyAppIcons(
+    private val budgetBytes: Int,
+    private val replacements: WeakIdentitySet,
+) {
     private val lock = Any()
     private val loading = ThreadLocal<Boolean>()
 
-    /** Layers of one icon: background, foreground, monochrome, or the whole non-adaptive icon. */
+    private data class Size(val width: Int, val height: Int)
+
+    private class Shape(val sizes: List<Size?>, val source: WeakReference<Drawable>)
+
+    private val shapes = LruCache<String, Shape>(512)
+
+    /** 背景、前景、単色層、通常アイコンの順に保持する。 */
     private class Loaded(val layers: Array<Drawable?>, val bytes: Int)
 
     private val cache =
@@ -36,7 +41,8 @@ internal class LazyAppIcons(private val budgetBytes: Int) {
     val isLoading: Boolean
         get() = loading.get() == true
 
-    private fun key(info: PackageItemInfo) = info.packageName + "/" + info.name
+    private fun key(info: PackageItemInfo) =
+        "${info.javaClass.name}/${info.packageName}/${info.name}/${info.icon}"
 
     private fun bytes(drawable: Drawable?): Int =
         (drawable as? BitmapDrawable)?.bitmap?.allocationByteCount
@@ -49,7 +55,7 @@ internal class LazyAppIcons(private val budgetBytes: Int) {
             arrayOf(icon.background, icon.foreground, icon.monochrome, null)
         else arrayOf(null, null, null, icon)
 
-    /** Drawn pixels only: bitmap layers keep [limit] pixels on their longest side. */
+    /** 描画するビットマップだけを長辺 [limit] ピクセル以下に縮小する。 */
     private fun shrink(drawable: Drawable?, limit: Int): Drawable? {
         val bitmap = (drawable as? BitmapDrawable)?.bitmap ?: return drawable
         val side = max(bitmap.width, bitmap.height)
@@ -66,18 +72,27 @@ internal class LazyAppIcons(private val budgetBytes: Int) {
         )
     }
 
-    /** Lock held. Reads the icon again from its package. */
-    private fun load(info: PackageItemInfo, manager: PackageManager): Loaded? {
-        cache.get(key(info))?.let {
+    /** 初回の画像がまだ生きていれば再利用し、回収された場合だけ読み直す。 */
+    private fun load(
+        info: PackageItemInfo,
+        manager: PackageManager,
+        shape: Shape,
+        key: String,
+    ): Loaded? {
+        cache.get(key)?.let {
             return it
         }
-        loading.set(true)
         val icon =
-            try {
-                info.loadIcon(manager)
-            } finally {
-                loading.remove()
-            } ?: return null
+            shape.source.get()
+                ?: run {
+                    loading.set(true)
+                    try {
+                        info.loadIcon(manager)
+                    } finally {
+                        loading.remove()
+                    }
+                }
+                ?: return null
         val layers =
             split(icon)
                 .mapIndexed<Drawable?, Drawable?> { index, layer ->
@@ -85,26 +100,49 @@ internal class LazyAppIcons(private val budgetBytes: Int) {
                 }
                 .toTypedArray()
         val loaded = Loaded(layers, layers.sumOf { bytes(it) })
-        cache.put(key(info), loaded)
+        cache.put(key, loaded)
         return loaded
     }
 
-    /**
-     * Replaces a freshly loaded icon; its pixels become garbage once the host drops the original.
-     */
+    fun fromCache(info: PackageItemInfo, manager: PackageManager): Drawable? {
+        val key = key(info)
+        val shape = shapes.get(key) ?: return null
+        return create(info, manager, key, shape)
+    }
+
     fun wrap(info: PackageItemInfo, manager: PackageManager, original: Drawable): Drawable {
-        val layers = split(original)
-        fun lazy(index: Int) =
-            layers[index]?.let {
-                Layer(info, manager, index, it.intrinsicWidth, it.intrinsicHeight)
+        val key = key(info)
+        val sizes =
+            split(original).map { layer ->
+                layer?.let { Size(it.intrinsicWidth, it.intrinsicHeight) }
             }
-        return if (original is AdaptiveIconDrawable) AdaptiveIconDrawable(lazy(0), lazy(1), lazy(2))
-        else lazy(3) ?: original
+        val shape = Shape(sizes, WeakReference(original))
+        shapes.put(key, shape)
+        return create(info, manager, key, shape)
+    }
+
+    private fun create(
+        info: PackageItemInfo,
+        manager: PackageManager,
+        key: String,
+        shape: Shape,
+    ): Drawable {
+        fun layer(index: Int) =
+            shape.sizes[index]?.let {
+                Layer(info, manager, key, shape, index, it.width, it.height).also {
+                    replacements.add(it)
+                }
+            }
+        // ホストが個々のレイヤーだけを保持する場合も退役を待つ。
+        return layer(3)
+            ?: AdaptiveIconDrawable(layer(0), layer(1), layer(2)).also { replacements.add(it) }
     }
 
     private inner class Layer(
         private val info: PackageItemInfo,
         private val manager: PackageManager,
+        private val key: String,
+        private val shape: Shape,
         private val index: Int,
         private val width: Int,
         private val height: Int,
@@ -115,8 +153,9 @@ internal class LazyAppIcons(private val budgetBytes: Int) {
         private var blend: BlendMode? = null
 
         override fun draw(canvas: Canvas) {
+            if (alphaValue == 0 || bounds.isEmpty) return
             synchronized(lock) {
-                val layer = load(info, manager)?.layers?.getOrNull(index) ?: return
+                val layer = load(info, manager, shape, key)?.layers?.getOrNull(index) ?: return
                 layer.bounds = bounds
                 layer.alpha = alphaValue
                 layer.colorFilter = filter
@@ -157,10 +196,7 @@ internal class LazyAppIcons(private val budgetBytes: Int) {
     private companion object {
         const val ICON_SIDE = 144
 
-        /**
-         * Layers span 108 dp with the visible icon in the middle 72 dp; 216 px keeps 144 px
-         * visible.
-         */
+        /** 108 dp の層の中央 72 dp に対し、表示部分の長辺を 144 px 確保する。 */
         const val LAYER_SIDE = 216
     }
 }

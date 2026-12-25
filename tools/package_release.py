@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and package a release without exposing private signing properties."""
+"""署名情報を公開せずにリリースをビルドし、配布ファイルを作成する。"""
 import argparse
 import hashlib
 import json
@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "net.ryuya_dev.appbatterytools"
@@ -42,6 +43,10 @@ def validate(apk):
 
 
 def verify(apk):
+    with zipfile.ZipFile(apk) as archive:
+        if any(re.fullmatch(r"META-INF/(?:MANIFEST\.MF|SIG-[^/]+|[^/]+\.(?:SF|RSA|DSA|EC))", name, re.I)
+               for name in archive.namelist()):
+            raise ValueError("Unexpected V1 signature file")
     validate(apk)
     report = run(TOOLS / "apksigner", "verify", "--verbose", "--print-certs", apk, capture=True).stdout
     certificates = set(re.findall(r"certificate SHA-256 digest: ([0-9a-f]+)", report))
@@ -86,6 +91,7 @@ def main():
         aligned = private / "aligned.apk"
         run(TOOLS / "zipalign", "-P", "16", "-f", "4", unsigned, aligned)
         run(TOOLS / "apksigner", "sign", "--ks", store,
+            "--v1-signing-enabled", "false",
             "--ks-key-alias", properties["keyAlias"],
             "--ks-pass", "file:" + str(ROOT / ".signing/password"),
             "--debuggable-apk-permitted", "false", "--out", apk, aligned)

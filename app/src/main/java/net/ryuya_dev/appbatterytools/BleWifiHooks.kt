@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -19,7 +20,6 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Handler
 import android.os.Looper
-import io.github.libxposed.api.XposedInterface.HookHandle
 import java.lang.reflect.Method
 
 /** ホスト内のイベントだけで動作し、端末全体の BLE 設定や接続状態は変更しない。 */
@@ -28,26 +28,28 @@ internal class BleWifiHooks(
     private val context: Context,
     private val report: (String, Throwable?, Int?) -> Unit,
 ) {
-    private class Key(val token: Any) {
+    private class Key(val scanner: BluetoothLeScanner, val token: Any) {
         override fun hashCode() =
             if (token is PendingIntent) token.hashCode() else System.identityHashCode(token)
 
         override fun equals(other: Any?) =
             other is Key &&
+                scanner === other.scanner &&
                 if (token is PendingIntent) token == other.token else token === other.token
     }
 
-    private data class Request(
+    private class Request(
         val scanner: BluetoothLeScanner,
         val method: Method,
         val arguments: Array<Any?>,
         val stop: Method,
-    )
+    ) {
+        var platformToken: Any = checkNotNull(arguments[2])
+    }
 
     private val lock = Any()
     private val registry = ScanRegistry<Key, Request>()
-    private val failureHooks = mutableListOf<HookHandle>()
-    private val callbacks = mutableSetOf<Method>()
+    private val rejected = mutableMapOf<Key, Any>()
     private val internal = ThreadLocal<Boolean>()
     private val main = Handler(Looper.getMainLooper())
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -87,7 +89,10 @@ internal class BleWifiHooks(
                     state == BluetoothAdapter.STATE_OFF ||
                         state == BluetoothAdapter.STATE_TURNING_OFF
                 )
-                    synchronized(lock) { registry.clear() }
+                    synchronized(lock) {
+                        registry.clear()
+                        rejected.clear()
+                    }
             }
         }
 
@@ -115,39 +120,111 @@ internal class BleWifiHooks(
         }
     }
 
+    /** OS からの遅延通知を登録世代に結び付ける。アプリ側のメソッド探索や追加フックは不要。 */
+    private inner class ScanForwarder(
+        private val key: Key,
+        private val owner: ScanRegistry.Entry<Request>,
+        private val callback: ScanCallback,
+    ) : ScanCallback() {
+        private fun current() =
+            synchronized(lock) {
+                !disposed && registry.generation(key) === owner
+            }
+
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            if (current()) callback.onScanResult(callbackType, result)
+        }
+
+        override fun onBatchScanResults(results: MutableList<ScanResult>) {
+            if (current()) callback.onBatchScanResults(results)
+        }
+
+        override fun onScanFailed(errorCode: Int) {
+            if (synchronized(lock) { !disposed && registry.removeIfCurrent(key, owner) }) {
+                callback.onScanFailed(errorCode)
+            }
+        }
+    }
+
+    /** 登録上限の失敗と重複通知も、停止・再登録後には送らない。 */
+    private fun postFailure(key: Key, code: Int) {
+        val callback = key.token as? ScanCallback ?: return
+        val owner = registry.generation(key)
+        val ticket = if (owner == null) rejected.getOrPut(key) { Any() } else null
+        main.post {
+            val current =
+                synchronized(lock) {
+                    if (owner != null) registry.generation(key) === owner
+                    else rejected.remove(key, ticket)
+                }
+            if (current && !disposed) callback.onScanFailed(code)
+        }
+    }
+
+    /** ロック内では世代と引数を確定し、時間のかかる OS 呼び出しはロックの外で行う。 */
+    private fun startArguments(key: Key, owner: ScanRegistry.Entry<Request>): Array<Any?> {
+        val request = owner.request
+        request.platformToken =
+            if (key.token is ScanCallback) ScanForwarder(key, owner, key.token) else key.token
+        return request.arguments.copyOf().also { it[2] = request.platformToken }
+    }
+
     private fun refresh() {
         try {
+            val canScan = allowed()
             val wifi: Boolean
             val changes: List<Pair<Key, Request>>
             synchronized(lock) {
                 wifi = wifiNetworks.isNotEmpty()
-                if (wifi == connected) return
+                if (disposed || wifi == connected) return
                 connected = wifi
-                if (!allowed()) {
-                    registry.clear()
-                    changes = emptyList()
-                } else changes = registry.transition(wifi)
+                if (!canScan) return
+                changes = registry.transition(wifi)
             }
-            // スキャナーの応答待ちでメインスレッドを塞がないよう、要求ごとにロックを解放する。
-            for ((key, request) in changes) synchronized(lock) {
-                if (disposed || connected != wifi || !registry.isCurrent(key, request, wifi))
-                    return@synchronized
+            for ((key, request) in changes) {
+                val owner: ScanRegistry.Entry<Request>
+                val arguments: Array<Any?>
+                synchronized(lock) {
+                    if (disposed || !registry.isCurrent(key, request, wifi)) continue
+                    owner = checkNotNull(registry.generation(key))
+                    arguments =
+                        if (wifi) startArguments(key, owner) else arrayOf(request.platformToken)
+                }
                 try {
-                    if (wifi) {
-                        val result = platform {
-                            request.method.invoke(request.scanner, *request.arguments)
-                        }
-                        if (result is Int && result != 0) registry.remove(key)
-                    } else platform { request.stop.invoke(request.scanner, key.token) }
+                    val result = platform {
+                        val method = if (wifi) request.method else request.stop
+                        method.invoke(request.scanner, *arguments)
+                    }
+                    if (wifi) reconcileStart(key, owner, arguments[2], result)
                 } catch (failure: Exception) {
-                    registry.remove(key)
+                    synchronized(lock) { registry.removeIfCurrent(key, owner) }
                     report("error", failure, null)
                 }
             }
-            report(if (wifi) "wifi_active" else "wifi_paused", null, null)
+            if (!disposed) report(if (wifi) "wifi_active" else "wifi_paused", null, null)
         } catch (failure: Exception) {
             report("error", failure, null)
         }
+    }
+
+    private fun reconcileStart(
+        key: Key,
+        owner: ScanRegistry.Entry<Request>,
+        token: Any?,
+        result: Any?,
+    ) {
+        synchronized(lock) {
+            if (result is Int && result != 0) {
+                registry.removeIfCurrent(key, owner)
+                return
+            }
+            val current = registry.generation(key)
+            if (current === owner) return
+            // PendingIntent は同じ実体を再利用するため、後続の登録を停止しない。
+            if (token is PendingIntent && current?.active == true) return
+        }
+        // 再登録の応答前に停止が届いた場合、遅れて受理された古い登録だけを取り消す。
+        platform { owner.request.stop.invoke(key.scanner, token) }
     }
 
     @SuppressLint("MissingPermission") // モジュール自体はこの権限を要求しない。
@@ -172,8 +249,9 @@ internal class BleWifiHooks(
             main,
         )
         module.onRetire { connectivity.unregisterNetworkCallback(networkCallback) }
+        val initial = initialWifiNetworks()
         synchronized(lock) {
-            wifiNetworks.addAll(initialWifiNetworks())
+            wifiNetworks.addAll(initial)
             connected = wifiNetworks.isNotEmpty()
         }
         // Bluetooth の停止時に登録を破棄し、次の Wi-Fi 変更時に古い要求が復活するのを防ぐ。
@@ -203,54 +281,54 @@ internal class BleWifiHooks(
                         !allowed()
                 )
                     return@intercept chain.proceed()
+                val key = Key(chain.thisObject as BluetoothLeScanner, checkNotNull(chain.args[2]))
+                val owner: ScanRegistry.Entry<Request>
+                val arguments: Array<Any?>
                 synchronized(lock) {
-                    if (!operational) return@intercept chain.proceed()
-                    val token = checkNotNull(chain.args[2])
-                    val key = Key(token)
                     if (registry.contains(key)) {
-                        if (token is ScanCallback)
-                            main.post {
-                                token.onScanFailed(ScanCallback.SCAN_FAILED_ALREADY_STARTED)
-                            }
-                        // 非同期で受理される PendingIntent は初回の要求を維持し、重複コールバックには失敗を返す。
-                        return@intercept if (token is PendingIntent) 0 else null
+                        postFailure(key, ScanCallback.SCAN_FAILED_ALREADY_STARTED)
+                        return@intercept if (key.token is PendingIntent) 0 else null
                     }
-                    if (!registry.canAdd() || (token is ScanCallback && !watchFailures(token))) {
-                        if (token is ScanCallback)
-                            main.post {
-                                token.onScanFailed(
-                                    ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED,
-                                )
-                            }
-                        return@intercept if (token is PendingIntent)
-                            ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED
-                        else null
+                    if (!registry.canAdd()) {
+                        val code = ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED
+                        postFailure(key, code)
+                        return@intercept if (key.token is PendingIntent) code else null
                     }
-                    val args: Array<Any?> = Array(chain.args.size) { chain.args[it] }
-                    @Suppress("UNCHECKED_CAST")
-                    (args[0] as? List<Any?>)?.let { args[0] = ArrayList(it) }
-                    val request = Request(chain.thisObject as BluetoothLeScanner, start, args, stop)
-                    registry.add(key, request, connected)
-                    if (!connected) return@intercept if (token is PendingIntent) 0 else null
-                    try {
-                        val result = chain.proceed()
-                        if (result is Int && result != 0) registry.remove(key)
-                        result
-                    } catch (failure: Throwable) {
-                        registry.remove(key)
-                        throw failure
-                    }
+                    rejected.remove(key)
+                    val args: Array<Any?> = chain.args.toTypedArray()
+                    (args[0] as? List<*>)?.let { args[0] = ArrayList(it) }
+                    registry.add(key, Request(key.scanner, start, args, stop), connected)
+                    if (!connected) return@intercept if (key.token is PendingIntent) 0 else null
+                    owner = checkNotNull(registry.generation(key))
+                    arguments = startArguments(key, owner)
+                }
+                try {
+                    val result = chain.proceed(arguments)
+                    reconcileStart(key, owner, arguments[2], result)
+                    result
+                } catch (failure: Throwable) {
+                    synchronized(lock) { registry.removeIfCurrent(key, owner) }
+                    throw failure
                 }
             }
             module.hook(stop).intercept { chain ->
                 if (!operational || internal.get() == true || chain.args[0] == null)
                     return@intercept chain.proceed()
-                synchronized(lock) {
-                    registry.remove(Key(checkNotNull(chain.args[0])))
-                    // 一時停止が処理待ちの場合も、プラットフォーム側の停止を必ず実行する。
-                    chain.proceed()
-                }
+                val key = Key(chain.thisObject as BluetoothLeScanner, checkNotNull(chain.args[0]))
+                val token =
+                    synchronized(lock) {
+                        rejected.remove(key)
+                        registry.remove(key)?.request?.platformToken
+                    }
+                if (token == null) chain.proceed() else chain.proceed(arrayOf(token))
             }
+        }
+        val flush = scanner.getDeclaredMethod("flushPendingScanResults", ScanCallback::class.java)
+        module.hook(flush).intercept { chain ->
+            val callback = chain.args[0] as? ScanCallback ?: return@intercept chain.proceed()
+            val key = Key(chain.thisObject as BluetoothLeScanner, callback)
+            val token = synchronized(lock) { registry.generation(key)?.request?.platformToken }
+            if (token == null) chain.proceed() else chain.proceed(arrayOf(token))
         }
         module.beforeRetirement {
             synchronized(lock) {
@@ -260,47 +338,10 @@ internal class BleWifiHooks(
         module.onRetire {
             disposed = true
             operational = false
-            // スキャン中に追加されるフックは、登録トランザクションの終了後にも作られる。
-            val hooks = synchronized(lock) { failureHooks.toList().also { failureHooks.clear() } }
-            hooks.asReversed().forEach { runCatching { it.unhook() } }
+            synchronized(lock) { rejected.clear() }
             main.removeCallbacksAndMessages(null)
         }
         operational = true
         report(if (connected) "wifi_active" else "wifi_paused", null, null)
-    }
-
-    private fun watchFailures(token: ScanCallback): Boolean {
-        val method =
-            try {
-                token.javaClass.getMethod("onScanFailed", Int::class.javaPrimitiveType)
-            } catch (failure: Exception) {
-                report("error", failure, null)
-                return false
-            }
-        if (callbacks.contains(method)) return true
-        if (callbacks.size >= 32) return false
-        callbacks.add(method)
-        try {
-            failureHooks +=
-                module.hook(method).intercept { chain ->
-                    synchronized(lock) {
-                        if (
-                            chain.args[0] != ScanCallback.SCAN_FAILED_ALREADY_STARTED &&
-                                chain.thisObject != null
-                        )
-                            registry.remove(Key(checkNotNull(chain.thisObject)))
-                    }
-                    chain.proceed()
-                }
-        } catch (failure: Exception) {
-            callbacks.remove(method)
-            report("error", failure, null)
-            return false
-        } catch (failure: LinkageError) {
-            callbacks.remove(method)
-            report("error", failure, null)
-            return false
-        }
-        return true
     }
 }

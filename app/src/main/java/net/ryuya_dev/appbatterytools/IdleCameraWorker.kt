@@ -8,7 +8,7 @@ import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-/** Called after the host's onClosed. Queued work and future submissions remain valid. */
+/** 対象側の onClosed 完了後に呼ぶ。待機中の処理と今後の投入は維持する。 */
 internal object IdleCameraWorker {
     fun retire(executor: Any?, expectedFactory: ThreadFactory?): Boolean {
         if (expectedFactory == null) return false
@@ -22,7 +22,7 @@ internal object IdleCameraWorker {
                 pool.getKeepAliveTime(TimeUnit.NANOSECONDS) != 0L
         )
             return false
-        // No shutdown, cancellation, interruption, queue draining or parallelism change.
+        // 処理の停止や取り消し、割り込み、キューの破棄、並列度の変更は行わない。
         pool.setKeepAliveTime(1, TimeUnit.SECONDS)
         pool.allowCoreThreadTimeOut(true)
         return true

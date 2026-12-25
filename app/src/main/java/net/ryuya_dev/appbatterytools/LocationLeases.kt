@@ -2,7 +2,7 @@ package net.ryuya_dev.appbatterytools
 
 import java.util.IdentityHashMap
 
-/** Own only registrations made by the area service, never another location consumer. */
+/** エリアサービス自身の登録だけを管理し、他の位置情報購読には触れない。 */
 internal class LocationLeases<O : Any, C : Any, L : Any>(
     private val remove: (C, L) -> Unit,
     private val failure: (Throwable) -> Unit,
@@ -20,7 +20,7 @@ internal class LocationLeases<O : Any, C : Any, L : Any>(
     fun registered(owner: O, client: C, callback: L) {
         val current = leases[owner]
         if (current == null) {
-            // Destruction may win a registration race. Do not resurrect the old owner.
+            // 登録完了より先に破棄された所有者を復活させない。
             release(Lease(client, callback))
         } else if (current.none { it.client === client && it.callback === callback }) {
             current.add(Lease(client, callback))

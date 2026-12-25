@@ -1,6 +1,6 @@
 package net.ryuya_dev.appbatterytools
 
-/** Counts only successful acquisitions made by this synchronous start call. */
+/** この同期開始処理で取得に成功した参照だけを数える。 */
 internal class AcquiredReferences<R : Any>(private val expected: R) {
     private var count = 0
 

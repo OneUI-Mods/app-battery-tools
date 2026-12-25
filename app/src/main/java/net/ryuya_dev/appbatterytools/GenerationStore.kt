@@ -12,85 +12,87 @@ import java.util.zip.GZIPOutputStream
 /**
  * 世代ごとの探索結果を永続化するストア。
  *
- * 中断 (`interrupted`) は上限回数（最大 3 回）まで再探索を許可し、手動リセット時の `clear()` や 保存時の旧世代ファイル掃除 (`pruneExcept`)
- * に対応する。
+ * 中断回数が 3 回に達した場合は手動のリセットか世代の変更まで再探索を停止する。
  */
 class GenerationStore(private val directory: File) {
-    data class Result(val state: String, val bindings: Map<String, String?> = emptyMap())
+    data class Result(val state: String, val bindings: Map<String, String?> = emptyMap()) {
+        val discoveryState: String
+            get() =
+                if (interruptedAttempts(this) >= MAX_INTERRUPTED_ATTEMPTS) "interrupted_limit"
+                else state
+    }
 
     fun readExisting(generation: String): Result? {
         val file = File(directory, digest(generation) + ".bin")
         return if (file.exists()) read(file) else null
     }
 
-    private fun <T> locked(generation: String, block: (File) -> T): T {
-        // 別プロセスが同時にディレクトリを作成した場合は mkdirs が false を返すことがある。
-        check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) {
-            "Cache directory unavailable"
-        }
-        val key = digest(generation)
-        return synchronized(
-            locks.computeIfAbsent(File(directory, "$key.bin").absolutePath) { Any() },
-        ) {
+    // 世代の切り替えや削除中も同一のロックファイルを維持する。
+    private fun <T> locked(block: () -> T): T =
+        synchronized(locks.computeIfAbsent(directory.absolutePath) { Any() }) {
+            check(directory.isDirectory || directory.mkdirs() || directory.isDirectory)
             FileChannel.open(
-                    File(directory, "$key.lock").toPath(),
+                    File(directory, ".guard").toPath(),
                     StandardOpenOption.CREATE,
                     StandardOpenOption.WRITE,
                 )
-                .use { channel ->
-                    channel.lock().use { block(File(directory, "$key.bin")) }
-                }
+                .use { channel -> channel.lock().use { block() } }
         }
-    }
 
     fun readOrExplore(generation: String, explore: () -> Map<String, String?>): Result =
-        locked(generation) { file ->
-            var nextAttempt = 1
-            if (file.exists()) {
-                val existing = read(file)
-                if (!isRetryable(existing)) return@locked existing
-                nextAttempt = interruptedAttempts(existing) + 1
-            }
-            // ネイティブ探索の直前に試行回数を記録し、強制終了時の無限リトライを防ぐ。
-            write(file, Result("interrupted", mapOf(ATTEMPTS_KEY to nextAttempt.toString())))
-            val result =
-                try {
-                    Result("ready", explore())
-                } catch (_: Exception) {
-                    Result("failed")
-                } catch (_: LinkageError) {
-                    Result("native-unavailable")
-                }
-            write(file, result)
-            pruneExcept(generation)
-            result
-        }
+        checkNotNull(
+            readOrExploreIfCurrent(
+                generation,
+                { save ->
+                    save()
+                    true
+                },
+                explore,
+            ),
+        )
 
-    /** 同一ターゲットディレクトリ内の別世代キャッシュ（.bin / .lock / .tmp）を掃除する。 */
-    fun pruneExcept(generation: String) {
-        if (!directory.isDirectory) return
-        val keepKey = digest(generation)
-        val keepNames = setOf("$keepKey.bin", "$keepKey.lock", "$keepKey.bin.tmp")
-        val entries = directory.listFiles() ?: return
-        for (entry in entries) {
-            val name = entry.name
-            if (name in keepNames) continue
-            if (name.endsWith(".bin") || name.endsWith(".lock") || name.endsWith(".tmp")) {
-                runCatching { entry.delete() }
+    /** 中断記録と最終結果の確定をリセット世代の照合と不可分にする。探索中は照合用のロックを持たない。 */
+    internal fun readOrExploreIfCurrent(
+        generation: String,
+        commit: (() -> Unit) -> Boolean,
+        explore: () -> Map<String, String?>,
+    ): Result? = locked {
+        val key = digest(generation)
+        val file = File(directory, "$key.bin")
+        val existing = if (file.exists()) read(file) else null
+        if (existing != null && !isRetryable(existing)) return@locked existing
+        val attempt = (existing?.let(::interruptedAttempts) ?: 0) + 1
+        val marker = Result("interrupted", mapOf(ATTEMPTS_KEY to attempt.toString()))
+        if (!commit { write(file, marker) }) return@locked null
+        val result =
+            try {
+                Result("ready", explore())
+            } catch (_: Exception) {
+                Result("failed")
+            } catch (_: LinkageError) {
+                Result("native-unavailable")
+            }
+        if (
+            !commit {
+                write(file, result)
+                pruneExcept(file.name)
+            }
+        )
+            return@locked null
+        result
+    }
+
+    /** 旧形式の世代別ロックも掃除し、現在使用中のディレクトリロックは残す。 */
+    private fun pruneExcept(keep: String?) {
+        for (entry in checkNotNull(directory.listFiles())) {
+            if (entry.name != keep && entry.extension in setOf("bin", "lock", "tmp")) {
+                Files.deleteIfExists(entry.toPath())
             }
         }
     }
 
-    /** このターゲットに保存された全世代キャッシュ（failed / interrupted を含む）を削除する。 */
     fun clear() {
-        if (!directory.isDirectory) return
-        val entries = directory.listFiles() ?: return
-        for (entry in entries) {
-            val name = entry.name
-            if (name.endsWith(".bin") || name.endsWith(".lock") || name.endsWith(".tmp")) {
-                runCatching { entry.delete() }
-            }
-        }
+        if (directory.exists()) locked { pruneExcept(null) }
     }
 
     private fun read(file: File): Result =
@@ -196,7 +198,7 @@ class GenerationStore(private val directory: File) {
 
         fun decode(bytes: ByteArray): Result {
             require(bytes.size <= MAX_BYTES)
-            // Bound decompression before parsing; no Java object deserialization is used.
+            // 展開サイズに上限を設け、独自形式のデータのみを読み取る。
             val expanded =
                 GZIPInputStream(ByteArrayInputStream(bytes)).use { input ->
                     val out = ByteArrayOutputStream()

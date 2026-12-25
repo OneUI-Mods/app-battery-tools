@@ -99,4 +99,31 @@ class ScanRegistryTest {
         scans.add("a", "one", true)
         scans.add("a", "different", false)
     }
+
+    @Test
+    fun delayedFailureDoesNotEraseRestartedScanWithIdenticalCallbackAndSettings() {
+        val scans = ScanRegistry<String, Any>()
+        val request = Any()
+        scans.add("token", request, true)
+        val old = checkNotNull(scans.generation("token"))
+        scans.remove("token")
+        scans.add("token", request, true)
+        assertFalse(scans.removeIfCurrent("token", old))
+        assertTrue(scans.isCurrent("token", request, true))
+        val replacement = checkNotNull(scans.generation("token"))
+        assertTrue(scans.removeIfCurrent("token", replacement))
+        assertFalse(scans.removeIfCurrent("token", replacement))
+    }
+
+    @Test
+    fun reconnectInvalidatesPreviousFailureEvenWithoutExplicitStop() {
+        val scans = ScanRegistry<String, Any>()
+        scans.add("token", Any(), true)
+        val old = checkNotNull(scans.generation("token"))
+        scans.transition(false)
+        assertFalse(scans.removeIfCurrent("token", old))
+        scans.transition(true)
+        assertFalse(scans.removeIfCurrent("token", old))
+        assertTrue(scans.contains("token"))
+    }
 }

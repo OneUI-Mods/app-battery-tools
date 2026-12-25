@@ -3,7 +3,7 @@ package net.ryuya_dev.appbatterytools
 import java.util.Collections
 import java.util.IdentityHashMap
 
-/** Only the verified owner's stop requests can recover from an individual platform error. */
+/** 確認済みの所有者からの停止要求に限り、個々のプラットフォームエラーから復帰する。 */
 internal class ScopedStopBatch<S : Any, C : Any>(private val scanner: S, callbacks: Collection<C>) {
     private val owned =
         Collections.newSetFromMap(IdentityHashMap<C, Boolean>()).apply { addAll(callbacks) }

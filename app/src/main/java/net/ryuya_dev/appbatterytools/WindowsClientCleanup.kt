@@ -3,7 +3,7 @@ package net.ryuya_dev.appbatterytools
 import java.lang.reflect.Method
 import java.util.concurrent.CompletableFuture
 
-/** Close only an incoming client for which the completed handoff explicitly has no consumer. */
+/** 引き渡し完了後に引き取り手がいないことを確認した受信クライアントだけを閉じる。 */
 internal class WindowsClientCleanup(
     private val futureGetter: Method,
     private val dataGetter: Method,

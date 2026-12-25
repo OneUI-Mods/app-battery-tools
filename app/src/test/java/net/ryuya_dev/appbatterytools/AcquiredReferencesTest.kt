@@ -8,7 +8,7 @@ class AcquiredReferencesTest {
     fun failureReturnsJustThisCallsReference() {
         val lock = Any()
         val acquisitions = AcquiredReferences(lock)
-        var references = 3 // Two existing browsers plus this failed startup.
+        var references = 3 // 既存のブラウザー二つと今回の起動失敗分を合わせた参照数。
         acquisitions.acquired(lock)
         assertEquals(1, acquisitions.rollback(false, false) { references-- })
         assertEquals(2, references)

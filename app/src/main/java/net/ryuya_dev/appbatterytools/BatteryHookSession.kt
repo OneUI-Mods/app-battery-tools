@@ -69,7 +69,7 @@ internal class BatteryHookSession(private val framework: XposedInterface) {
     }
 
     fun beginAutoDeopt(context: Context, moduleInfo: ApplicationInfo?, moduleVersion: Int) {
-        retireAutoDeopt()
+        check(retireAutoDeopt())
         val loader = context.classLoader
         hostClassLoader = loader
         autoDeopt =
@@ -84,13 +84,18 @@ internal class BatteryHookSession(private val framework: XposedInterface) {
     }
 
     fun scheduleAutoDeopt(context: Context) {
-        autoDeopt?.scheduleCallGraph(context)
+        val session = autoDeopt ?: return
+        gate.addRequiredRetireAction(session.asRetireHandle())
+        session.scheduleCallGraph(context)
     }
 
-    fun retireAutoDeopt() {
-        autoDeopt?.retire()
+    fun retireAutoDeopt(): Boolean {
+        val session = autoDeopt ?: return true
+        session.requestRetire()
+        if (!session.awaitRetire()) return false
         autoDeopt = null
         hostClassLoader = null
+        return true
     }
 
     fun hook(target: Executable) = Target(target)
@@ -150,21 +155,19 @@ internal class BatteryHookSession(private val framework: XposedInterface) {
     }
 
     fun tryRetire(save: () -> Unit): Boolean {
-        if (gate.isRetired) return false
+        if (gate.isFullyRetired) return false
         val retired =
             try {
                 gate.tryRetire {
                     val ready = synchronized(readinessLock) { readiness.all { it.test() } }
-                    if (!ready) throw NotReadySignal()
+                    // 停止できなければ旧フックを稼働させたまま、次の更新要求で再確認する。
+                    if (!ready || !retireAutoDeopt()) throw NotReadySignal()
                     save()
                 }
             } catch (_: NotReadySignal) {
                 return false
             }
-        if (retired) {
-            retireAutoDeopt()
-            synchronized(readinessLock) { readiness.clear() }
-        }
+        if (retired) synchronized(readinessLock) { readiness.clear() }
         return retired
     }
 }

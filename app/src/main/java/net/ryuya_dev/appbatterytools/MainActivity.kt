@@ -2,9 +2,11 @@ package net.ryuya_dev.appbatterytools
 
 import android.content.Intent
 import android.database.ContentObserver
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
@@ -14,7 +16,7 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textview.MaterialTextView
 
-/** No polling service: diagnostics refresh only while opening this screen or on demand. */
+/** 画面表示時と手動更新時に一覧を取得し、その後は通知のあった対象だけを更新する。 */
 class MainActivity : AppCompatActivity() {
     private lateinit var tabs: SettingsTabs
     private lateinit var zombieTab: ZombieTabController
@@ -23,10 +25,16 @@ class MainActivity : AppCompatActivity() {
     private var guardBannerCard: View? = null
     private var guardBannerText: MaterialTextView? = null
     private val settings by lazy { getSharedPreferences("settings", 0) }
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = BackgroundExecutors.serial("BatteryStatus")
+    private val blocked = mutableSetOf<String>()
+    private var screenGeneration = 0
+    private var visible = false
     private val statusEvents =
-        object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) {
-                refresh()
+        object : ContentObserver(main) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                val name = uri?.lastPathSegment ?: return
+                if (visible && name in statuses) refresh(name)
             }
         }
 
@@ -35,7 +43,7 @@ class MainActivity : AppCompatActivity() {
         val root = Ui.root(this, getString(R.string.app_name))
         tabs = SettingsTabs(this, root, savedInstanceState)
         val apps = tabs.page(R.string.tab_apps)
-        // Hero: the master switch is the focal point of the screen.
+        // 全体スイッチを画面の先頭に配置する。
         val master = Ui.card(apps, hero = true)
         switch(master, "enabled", R.string.enable_module, hero = true)
         master.addView(
@@ -48,7 +56,7 @@ class MainActivity : AppCompatActivity() {
                 )
             },
         )
-        // Each target: app name as section label, grouped rows below.
+        // アプリ名を見出しにして設定をまとめる。
         for (target in Targets.all) {
             Ui.section(apps, targetTitle(target))
             val card = Ui.card(apps)
@@ -61,7 +69,7 @@ class MainActivity : AppCompatActivity() {
         apps.addView(footnote(getString(R.string.restart_hint)))
 
         val diagnostics = tabs.page(R.string.tab_status)
-        // Refresh sits at the top of the page where the eye lands first.
+        // 更新ボタンを診断ページの先頭に置く。
         diagnostics.addView(
             MaterialButton(this).apply {
                 setText(R.string.refresh)
@@ -181,7 +189,6 @@ class MainActivity : AppCompatActivity() {
         if (tabs.tabs.selectedTabPosition == zombieTabIndex) {
             zombieTab.ensureInitialScan()
         }
-        refresh()
     }
 
     private fun targetTitle(target: Targets.Target): String =
@@ -223,42 +230,74 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (statuses.isNotEmpty()) refresh()
-    }
-
     override fun onStart() {
         super.onStart()
-        contentResolver.registerContentObserver(ModuleProvider.URI, true, statusEvents)
+        visible = true
+        contentResolver.registerContentObserver(ModuleProvider.DISCOVERY_URI, true, statusEvents)
+        contentResolver.registerContentObserver(ModuleProvider.DIAGNOSTIC_URI, true, statusEvents)
+        refresh(grant = true)
     }
 
     override fun onStop() {
+        visible = false
+        screenGeneration++
         contentResolver.unregisterContentObserver(statusEvents)
         super.onStop()
     }
 
-    /** 保護状態（reset_epoch）と全ターゲットの解析キャッシュを手動リセットして再探索を開始する。 */
     private fun resetGuardAndCache() {
-        runCatching { contentResolver.call(ModuleProvider.URI, "reset", null, null) }
-            .onSuccess {
-                Toast.makeText(this, R.string.reset_guard_done, Toast.LENGTH_SHORT).show()
-                refresh()
+        val expected = screenGeneration
+        worker.execute {
+            val accepted = runCatching {
+                contentResolver.call(ModuleProvider.URI, "reset", null, null) != null
             }
+                .getOrDefault(false)
+            main.post {
+                if (!visible || expected != screenGeneration) return@post
+                Toast.makeText(
+                        this,
+                        if (accepted) R.string.reset_guard_done else R.string.reset_guard_failed,
+                        Toast.LENGTH_SHORT,
+                    )
+                    .show()
+            }
+        }
     }
 
-    private fun refresh() {
-        val blockedTargets = mutableListOf<String>()
-        for (target in Targets.all) {
-            val result =
-                contentResolver.call(ModuleProvider.URI, "status", target.packageName, null)
-            val status = statuses.getValue(target.packageName)
-            val hostState = result?.getString("hostState")
-            if (hostState == "guard_blocked") blockedTargets += targetTitle(target)
+    private fun refresh(name: String? = null, grant: Boolean = false) {
+        val expected = screenGeneration
+        worker.execute {
+            val batch =
+                try {
+                    val extras = if (grant) Bundle().apply { putBoolean("grant", true) } else null
+                    contentResolver.call(
+                        ModuleProvider.URI,
+                        if (name == null) "statuses" else "updates",
+                        name,
+                        extras,
+                    )
+                } catch (error: Exception) {
+                    Log.w("AppBatteryTools", "診断情報の取得に失敗しました", error)
+                    null
+                } ?: return@execute
+            main.post {
+                if (visible && expected == screenGeneration) render(batch)
+            }
+        }
+    }
+
+    private fun render(batch: Bundle) {
+        for (name in batch.keySet()) {
+            val target = Targets.find(name) ?: continue
+            val result = batch.getBundle(name) ?: continue
+            val status = statuses.getValue(name)
+            val hostState = result.getString("hostState")
+            if (hostState == "guard_blocked") blocked.add(name) else blocked.remove(name)
             fun state(value: String?) =
                 getString(
                     when (value) {
                         "ready" -> R.string.state_ready
+                        "interrupted_limit" -> R.string.state_interrupted_limit
                         "preparing",
                         "waiting",
                         "interrupted" -> R.string.state_preparing
@@ -284,20 +323,20 @@ class MainActivity : AppCompatActivity() {
                 status.text =
                     getString(
                         R.string.status_format,
-                        state(result?.getString("discovery")),
+                        state(result.getString("discovery")),
                         state(hostState),
-                        result?.getInt("released") ?: 0,
-                        result?.getString("error").orEmpty(),
+                        result.getInt("released"),
+                        result.getString("error").orEmpty(),
                     )
             else
                 status.text =
                     getString(
                         R.string.extra_status_format,
-                        state(result?.getString("discovery")),
+                        state(result.getString("discovery")),
                         state(hostState),
-                        result?.getString("error").orEmpty(),
+                        result.getString("error").orEmpty(),
                     )
-            if (target.packageName == Targets.DIGIPOLICE && result?.getBoolean("ready") == true) {
+            if (target.packageName == Targets.DIGIPOLICE && result.getBoolean("ready")) {
                 status.append(
                     "\n" +
                         getString(
@@ -307,6 +346,7 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+        val blockedTargets = Targets.all.filter { it.packageName in blocked }.map(::targetTitle)
         val banner = guardBannerCard
         val bannerText = guardBannerText
         if (banner != null && bannerText != null) {
@@ -326,6 +366,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        worker.shutdown()
+        main.removeCallbacksAndMessages(null)
         if (::zombieTab.isInitialized) zombieTab.destroy()
         super.onDestroy()
     }

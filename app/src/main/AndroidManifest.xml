@@ -37,15 +37,11 @@
         <activity android:name=".LicensesActivity" android:exported="false" />
         <provider android:name=".ModuleProvider" android:authorities="${applicationId}.module"
             android:exported="true" android:grantUriPermissions="true" />
-        <receiver android:name=".ConfigurationAccessReceiver" android:exported="true">
-            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        <receiver android:name=".BootReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
-        <receiver android:name=".PackageChangedReceiver" android:exported="false">
-            <intent-filter><action android:name="android.intent.action.PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.PACKAGE_ADDED" />
-                <action android:name="android.intent.action.PACKAGE_REMOVED" />
-                <data android:scheme="package" /></intent-filter>
+        <receiver android:name=".ConfigurationAccessReceiver" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
         </receiver>
     </application>
 </manifest>

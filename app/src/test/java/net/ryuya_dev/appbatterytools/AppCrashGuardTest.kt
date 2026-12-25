@@ -340,4 +340,15 @@ class AppCrashGuardTest {
         now = crash.timestampMs + AppCrashGuard.CRASH_WINDOW_MS + 1L
         assertEquals(0, guard.arm(50, 100L, "fp", 0L, 6003, listOf(crash)).crashes)
     }
+
+    @Test
+    fun delayedCompletionCannotDisarmNewerAttemptWithSamePidAndClock() = withTempDir { dir ->
+        val old = AppCrashGuard(dir, "host") { 9_000_000L }
+        val current = AppCrashGuard(dir, "host") { 9_000_000L }
+        assertTrue(old.arm(55, 1L, "fp", 0L, 101).allowed)
+        assertTrue(current.arm(55, 1L, "fp", 0L, 101).allowed)
+        assertFalse(old.healthy(101))
+        assertFalse(old.disarm(101))
+        assertTrue(current.healthy(101))
+    }
 }

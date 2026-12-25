@@ -4,7 +4,7 @@ import java.lang.reflect.Modifier
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.result.MethodData
 
-/** Lifecycle and ownership proofs from the installed APK, including obfuscated Flutter code. */
+/** 難読化された Flutter コードを含め、導入済み APK からライフサイクルと所有関係を確認する。 */
 internal object LifecycleDiscovery {
     private fun MethodData.calls(type: String, name: String) = invokes.any {
         it.declaredClassName == type && it.name == name

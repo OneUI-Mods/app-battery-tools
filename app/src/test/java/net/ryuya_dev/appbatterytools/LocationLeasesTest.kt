@@ -18,7 +18,7 @@ class LocationLeasesTest {
         val callback = Any()
         f.leases.start(owner)
         f.leases.registered(owner, client, callback)
-        assertTrue(f.removed.isEmpty()) // Enabled notifications keep their original request.
+        assertTrue(f.removed.isEmpty()) // 通知が有効な間は元の購読を維持する。
         assertEquals(LocationLeases.Removal(1, 0), f.leases.stop(owner))
         assertSame(client, f.removed.single().first)
         assertSame(callback, f.removed.single().second)

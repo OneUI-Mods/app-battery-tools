@@ -5,7 +5,6 @@ import android.app.Activity
 import android.app.Application
 import android.app.Service
 import android.content.ComponentCallbacks2
-import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,8 +25,8 @@ internal object BackgroundGraphicsTrimPolicy {
     const val INITIAL_DELAY_MS: Long = 1_500L
 
     /** 表示中Activityも可視ウィンドウも無い場合のみトリム対象とする。 */
-    fun shouldTrim(startedActivities: Int, hasVisibleWindow: Boolean): Boolean =
-        startedActivities <= 0 && !hasVisibleWindow
+    fun shouldTrim(startedActivities: Int, hasVisibleWindow: Boolean?): Boolean =
+        startedActivities <= 0 && hasVisibleWindow == false
 }
 
 /** Android標準のプラットフォームAPIを用いて、プロセス内の未使用GPUキャッシュを安全に解放するヘルパ。 */
@@ -85,13 +84,13 @@ internal object PlatformGraphicsTrim {
     }
         .getOrNull()
 
-    /** 現在プロセス内に1つでも可視ウィンドウが存在するかを安全に確認する。 */
-    fun hasVisibleWindow(): Boolean = runCatching {
-        val instance = wmgGetInstance?.invoke(null) ?: return false
-        val views = wmgViewsField?.get(instance) as? List<*> ?: return false
-        views.any { (it as? View)?.windowVisibility == View.VISIBLE }
+    /** 取得不能は null とし、可視ウィンドウがないと確認できた場合だけ false を返す。 */
+    fun hasVisibleWindow(): Boolean? = runCatching {
+        val instance = wmgGetInstance?.invoke(null) ?: return null
+        val views = wmgViewsField?.get(instance) as? List<*> ?: return null
+        views.any { (it as View).windowVisibility == View.VISIBLE }
     }
-        .getOrDefault(false)
+        .getOrNull()
 
     /** レンダリングコンテキストを維持したまま、解放可能なGPUスクラッチ／テクスチャ／グリフキャッシュを回収する。 */
     fun trimCaches(): Boolean {
@@ -122,7 +121,7 @@ internal object PlatformGraphicsTrim {
  */
 internal class BackgroundGraphicsTrimHooks(
     private val module: BatteryHookSession,
-    private val context: Context,
+    private val app: Application,
     private val report: (String, Throwable?, Int?) -> Unit,
     private val changed: () -> Unit,
 ) {
@@ -152,7 +151,6 @@ internal class BackgroundGraphicsTrimHooks(
     }
 
     fun install() {
-        val app = context.applicationContext as? Application ?: return
         val callbacks =
             object : Application.ActivityLifecycleCallbacks {
                 override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) =
@@ -188,7 +186,6 @@ internal class BackgroundGraphicsTrimHooks(
                 }
             }
 
-        app.registerActivityLifecycleCallbacks(callbacks)
         module.onRetire {
             retired = true
             main.removeCallbacks(trimTask)
@@ -197,12 +194,13 @@ internal class BackgroundGraphicsTrimHooks(
             runCatching { app.unregisterActivityLifecycleCallbacks(callbacks) }
             started.clear()
         }
+        app.registerActivityLifecycleCallbacks(callbacks)
         // Google Discover のような非Activityオーバーレイウィンドウの非表示遷移も拾ってGPUキャッシュを回収する。
         installWindowVisibilityHooks()
         // ホットリロード時点で既にバックグラウンド待機中のプロセスも初回1回だけ回収対象とする。
         main.post {
             if (retired) return@post
-            if (!PlatformGraphicsTrim.hasVisibleWindow() && started.isEmpty()) {
+            if (started.isEmpty() && PlatformGraphicsTrim.hasVisibleWindow() == false) {
                 scheduleIfBackground(BackgroundGraphicsTrimPolicy.INITIAL_DELAY_MS)
             }
         }
@@ -316,6 +314,8 @@ internal class IslandGraphicsTrimHooks(
         }
     }
 
+    private val scratch = IdleTrimTask(main, trimTask)
+
     fun install() {
         val wmgClass = Class.forName("android.view.WindowManagerGlobal")
         val updateLayout =
@@ -332,31 +332,25 @@ internal class IslandGraphicsTrimHooks(
             )
         module.onRetire {
             retired = true
-            main.removeCallbacks(trimTask)
+            scratch.retire()
             handles.asReversed().forEach { runCatching { it.unhook() } }
             handles.clear()
         }
         handles +=
             module.hook(updateLayout).intercept { chain ->
                 val result = chain.proceed()
-                scheduleTrim(LAYOUT_IDLE_DELAY_MS)
+                scratch.schedule(LAYOUT_IDLE_DELAY_MS)
                 result
             }
         handles +=
             module.hook(removeView).intercept { chain ->
                 val result = chain.proceed()
-                scheduleTrim(LAYOUT_IDLE_DELAY_MS)
+                scratch.schedule(LAYOUT_IDLE_DELAY_MS)
                 result
             }
         // ホットリロード／起動直後に既存のスクラッチ蓄積も1回回収する。
-        scheduleTrim(INITIAL_DELAY_MS)
+        scratch.schedule(INITIAL_DELAY_MS)
         module.beforeRetirement { true }
-    }
-
-    private fun scheduleTrim(delayMs: Long) {
-        if (retired) return
-        main.removeCallbacks(trimTask)
-        main.postDelayed(trimTask, delayMs)
     }
 
     private companion object {

@@ -9,7 +9,6 @@ import com.google.android.material.R as M
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.textview.MaterialTextView
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -21,7 +20,7 @@ internal class ZombieTabController(
     private val page: LinearLayout,
 ) {
     private val main = Handler(Looper.getMainLooper())
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = BackgroundExecutors.serial("ZombieScan", idleMillis = 1_000)
     private val destroyed = AtomicBoolean(false)
     private val busy = AtomicBoolean(false)
 

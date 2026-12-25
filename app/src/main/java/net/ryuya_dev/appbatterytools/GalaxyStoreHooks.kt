@@ -2,7 +2,6 @@ package net.ryuya_dev.appbatterytools
 
 import android.app.Activity
 import android.app.Application
-import android.content.Context
 import android.os.Bundle
 import android.os.Looper
 import android.util.Log
@@ -16,7 +15,7 @@ import org.luckypray.dexkit.wrap.DexMethod
 /** プレーヤーの操作はすべてストアの既存メインスレッドで行う。 */
 internal class GalaxyStoreHooks(
     private val module: BatteryHookSession,
-    private val context: Context,
+    private val application: Application,
     private val enabled: Boolean,
     previous: Array<*>?,
     private val report: (String, Throwable?, Int?) -> Unit,
@@ -39,8 +38,7 @@ internal class GalaxyStoreHooks(
     fun install(config: Bundle) {
         check(Application.getProcessName() == Targets.GALAXY_STORE)
         check(config.getString("contract") == "galaxy-store-slot-playback")
-        val application = context.applicationContext as Application
-        val loader = context.classLoader
+        val loader = application.classLoader
         val owner = Class.forName(GalaxyStoreDiscovery.MAIN, false, loader)
         check(Activity::class.java.isAssignableFrom(owner))
         fun method(key: String) =

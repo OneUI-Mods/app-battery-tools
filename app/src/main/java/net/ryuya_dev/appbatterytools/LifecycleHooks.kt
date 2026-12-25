@@ -9,7 +9,7 @@ import io.github.libxposed.api.XposedInterface.HookHandle
 import org.luckypray.dexkit.wrap.DexField
 import org.luckypray.dexkit.wrap.DexMethod
 
-/** No work during normal transfers or discovery: cleanup follows original termination only. */
+/** 元の終了処理が完了した場合だけ解放し、通常の転送や探索には介入しない。 */
 internal class LifecycleHooks(
     private val module: BatteryHookSession,
     private val context: Context,
@@ -58,8 +58,8 @@ internal class LifecycleHooks(
         val factory =
             field(config, "sead_factory_field").get(null) as? java.util.concurrent.ThreadFactory
         checkNotNull(factory)
-        // Verify Vector's trusted module can see the platform delegate before claiming active.
-        // No task is submitted, so this probe creates no worker thread.
+        // 有効と報告する前に、Vector の信頼済みモジュールから委譲先を参照できることを確認する。
+        // タスクを投入しないため、確認用のワーカースレッドは生成されない。
         val probe = java.util.concurrent.Executors.newSingleThreadExecutor(factory)
         try {
             checkNotNull(IdleCameraWorker.unwrap(probe)) { "Camera executor access unavailable" }
@@ -99,8 +99,7 @@ internal class LifecycleHooks(
                     val native = delegate.get(instance)?.let { engine.get(it) }?.let { jni.get(it) }
                     Triple(owned, resource, native)
                 }
-                val result =
-                    chain.proceed() // No cleanup if native teardown throws or does not finish.
+                val result = chain.proceed() // ネイティブ側の終了に失敗した場合は解放しない。
                 if (state != null)
                     safely {
                         val (owned, resource, native) = state

@@ -10,6 +10,12 @@ import io.github.libxposed.api.XposedInterface.HookHandle
 import java.lang.reflect.Method
 import org.luckypray.dexkit.wrap.DexMethod
 
+/** IME の非表示を確認するまでは、ホットリロード直後も含めてトリムを許可しない。 */
+internal object KeyboardTrimPolicy {
+    fun canTrim(keyboardVisible: Boolean?, windowVisible: Boolean?): Boolean =
+        keyboardVisible == false && windowVisible != null
+}
+
 /**
  * Simejiのキーボードが一定時間非表示のままになったときだけ、 CPUグリフキャッシュ・GPUキャッシュ・キーボード描画バッファ・未使用画像キャッシュ・Scudo空きプールを解放するフック。
  * Android Insets APIによるIME非表示遷移（hideWindow / onFinishInputView）も確実に捕捉し、
@@ -23,22 +29,22 @@ internal class SimejiMemoryTrimHooks(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val handles = mutableListOf<HookHandle>()
-    private var visible = false
+    // 登録時は表示状態が不明なので、非表示イベントが届くまで解放しない。
+    @Volatile private var visible: Boolean? = null
     @Volatile private var retired = false
 
     private var singletonMethod: Method? = null
     private var trimBackgroundMethod: Method? = null
 
     private val trimTask = Runnable {
-        if (retired || visible) return@Runnable
+        if (retired || visible != false) return@Runnable
         try {
             // Insetsアニメーション経路ではDecorViewがVISIBLEのまま非表示になることがあるため、
-            // コンテキストを維持したまま安全なtrimCachesを必ず実行し、不可視時は全面解放も行う。
-            if (!PlatformGraphicsTrim.hasVisibleWindow()) {
-                PlatformGraphicsTrim.trimCompleteIfHidden()
-            } else {
-                runCatching { PlatformGraphicsTrim.trimCaches() }
-            }
+            // 可視なら描画コンテキストを維持し、可視性を取得できなければ処理を見送る。
+            val windowVisible = PlatformGraphicsTrim.hasVisibleWindow()
+            if (!KeyboardTrimPolicy.canTrim(visible, windowVisible)) return@Runnable
+            if (windowVisible == false) PlatformGraphicsTrim.trimCompleteIfHidden()
+            else runCatching { PlatformGraphicsTrim.trimCaches() }
             // Simeji自身のレベル40相当トリムを呼び、描画バッファと未使用画像キャッシュを解放する。
             val singleton = singletonMethod?.invoke(null)
             if (singleton != null) {
@@ -55,20 +61,15 @@ internal class SimejiMemoryTrimHooks(
     }
 
     private fun markVisible() {
-        main.post {
-            if (retired) return@post
-            visible = true
-            main.removeCallbacks(trimTask)
-        }
+        visible = true
+        main.removeCallbacks(trimTask)
     }
 
     private fun markHidden() {
-        main.post {
-            if (retired) return@post
-            visible = false
-            main.removeCallbacks(trimTask)
-            main.postDelayed(trimTask, TRIM_DELAY_MS)
-        }
+        if (retired) return
+        visible = false
+        main.removeCallbacks(trimTask)
+        main.postDelayed(trimTask, TRIM_DELAY_MS)
     }
 
     fun install(config: Bundle) {
@@ -132,15 +133,6 @@ internal class SimejiMemoryTrimHooks(
                     result
                 }
         }
-        // ホットリロード時点で既にキーボード非表示なら初回1回だけ遅延解放を予約する。
-        main.post {
-            if (retired) return@post
-            if (!visible) {
-                main.removeCallbacks(trimTask)
-                main.postDelayed(trimTask, TRIM_DELAY_MS)
-            }
-        }
-        module.beforeRetirement { true }
     }
 
     private companion object {

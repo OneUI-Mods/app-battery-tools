@@ -1,6 +1,6 @@
 package net.ryuya_dev.appbatterytools
 
-import android.content.Context
+import android.app.Application
 import android.net.wifi.WifiManager
 import android.os.Bundle
 import java.lang.reflect.Method
@@ -10,7 +10,7 @@ import org.luckypray.dexkit.wrap.DexMethod
 
 internal class ExtraHooks(
     private val module: BatteryHookSession,
-    private val context: Context,
+    private val context: Application,
     private val report: (String, Throwable?, Int?) -> Unit,
 ) {
     private val actions = AtomicInteger()
@@ -46,12 +46,10 @@ internal class ExtraHooks(
                 Targets.WINDOWS -> {
                     if (config.getBoolean("windows_database")) windowsDatabase(config)
                     if (config.getBoolean("windows_connections")) windowsClients(config)
-                    BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
                 }
                 Targets.GOVEE,
                 Targets.SESAME -> {
                     BleWifiHooks(module, context, report).install()
-                    BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
                     return@transaction
                 }
                 Targets.ISLAND -> {
@@ -74,14 +72,8 @@ internal class ExtraHooks(
                     return@transaction
                 }
                 Targets.EQ -> equalizer(config)
-                Targets.ECOVACS -> {
-                    ecovacs(config)
-                    BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
-                }
-                Targets.LANDROP -> {
-                    LifecycleHooks(module, context, report, ::changed).install(config)
-                    BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
-                }
+                Targets.ECOVACS -> ecovacs(config)
+                Targets.LANDROP,
                 Targets.CONTINUITY ->
                     LifecycleHooks(module, context, report, ::changed).install(config)
                 Targets.SEAD -> {
@@ -93,15 +85,15 @@ internal class ExtraHooks(
                 }
                 Targets.WEATHER,
                 Targets.SMARTTHINGS,
-                Targets.TAPO -> {
-                    CleanupHooks(module, context, report, ::changed).install(config)
-                    BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
-                }
+                Targets.TAPO,
                 Targets.SIMEJI -> CleanupHooks(module, context, report, ::changed).install(config)
                 else -> {
-                    if (target.rule == BackgroundGraphicsTrimPolicy.RULE) {
-                        BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
-                    }
+                    val option = checkNotNull(target.backgroundGraphicsOption)
+                    check(
+                        target.rule == BackgroundGraphicsTrimPolicy.RULE &&
+                            config.getBoolean(option.key),
+                    )
+                    BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
                 }
             }
             report("active", null, null)

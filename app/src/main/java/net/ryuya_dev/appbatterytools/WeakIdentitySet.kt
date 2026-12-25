@@ -3,7 +3,7 @@ package net.ryuya_dev.appbatterytools
 import java.lang.ref.ReferenceQueue
 import java.lang.ref.WeakReference
 
-/** Idempotence without retaining closed native wrappers or running a cleanup thread. */
+/** 参照先を保持せずに同一インスタンスへの重複処理を防ぐ。 */
 internal class WeakIdentitySet {
     private class Key(value: Any, queue: ReferenceQueue<Any>? = null) :
         WeakReference<Any>(value, queue) {
@@ -21,12 +21,23 @@ internal class WeakIdentitySet {
     private val queue = ReferenceQueue<Any>()
     private val keys = HashSet<Key>()
 
-    @Synchronized
-    fun add(value: Any): Boolean {
+    private fun drain() {
         while (true) {
             val dead = queue.poll() ?: break
             keys.remove(dead)
         }
+    }
+
+    @Synchronized
+    fun isEmpty(): Boolean {
+        drain()
+        // 弱参照のクリアからキュー投入までの間も判定できるようにする。
+        return keys.none { it.get() != null }
+    }
+
+    @Synchronized
+    fun add(value: Any): Boolean {
+        drain()
         return keys.add(Key(value, queue))
     }
 }

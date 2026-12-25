@@ -4,7 +4,7 @@ import java.lang.reflect.Modifier
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.result.MethodData
 
-/** Every binding is proved from the installed APK. Obfuscated class names are not rules. */
+/** 難読化されたクラス名に依存せず、導入済み APK の処理内容から各項目を特定する。 */
 internal object CleanupDiscovery {
     private const val MULTICAST = "android.net.wifi.WifiManager\$MulticastLock"
 
@@ -45,7 +45,7 @@ internal object CleanupDiscovery {
                     !it.calls("java.util.Timer", "cancel") &&
                     it.usingFields.any { use -> use.field.descriptor == field.descriptor }
             }
-        // Both the enabled-setting change and interval change must route through this stop.
+        // 有効設定の変更と間隔の変更がいずれもこの停止処理を通ることを確認する。
         check(stop.callers.count { it.declaredClassName == start.declaredClassName } >= 2)
         return mapOf(
             "contract" to "weather-owned-timer",
@@ -75,8 +75,8 @@ internal object CleanupDiscovery {
                 .map { it.field }
                 .distinctBy { it.descriptor }
                 .single { it.typeName == MULTICAST }
-        // R8 may merge captures into Object fields. The runtime value must still be the
-        // verified lock owner; do not assume a particular synthetic field name or position.
+        // R8 が複数の参照を Object 型のフィールドにまとめることがある。
+        // 合成フィールドの名前や位置を仮定せず、実際の値が確認済みのロック所有者か照合する。
         val ownerFields =
             subscribe.usingFields
                 .map { it.field }

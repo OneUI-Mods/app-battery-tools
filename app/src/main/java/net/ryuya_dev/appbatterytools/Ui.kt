@@ -15,16 +15,13 @@ import com.google.android.material.divider.MaterialDivider
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textview.MaterialTextView
 
-/**
- * Shared visual language: quiet surface, primary-coloured section labels, borderless grouped
- * containers with hairline dividers, and a single tonal "hero" for the master switch.
- */
+/** セクション見出しにはテーマの主色を使い、枠のないグループ内を細い線で区切る。 全体スイッチだけ背景色を変えて強調する。 */
 internal object Ui {
     fun Context.dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
 
     fun Context.color(attr: Int) = MaterialColors.getColor(this, attr, "Ui")
 
-    /** Keeps line length readable on landscape/tablet by centring a ≤640dp column. */
+    /** 横画面やタブレットでの行の長さを抑えるため、最大幅 640 dp で中央に配置する。 */
     fun Context.sidePadding() = dp(maxOf(16, (resources.configuration.screenWidthDp - 640) / 2))
 
     fun root(activity: AppCompatActivity, title: String): LinearLayout {
@@ -52,7 +49,7 @@ internal object Ui {
         return root
     }
 
-    /** Titles: TitleMedium on-surface. Body: BodyMedium on-surface-variant with air. */
+    /** 見出しには TitleMedium、本文には余白を持たせた BodyMedium を使う。 */
     fun text(context: Context, value: CharSequence, title: Boolean = false) =
         MaterialTextView(context).apply {
             text = value
@@ -67,7 +64,7 @@ internal object Ui {
             setPadding(0, context.dp(4), 0, context.dp(4))
         }
 
-    /** Small primary label that introduces a group. */
+    /** 設定グループを示す小さな見出しを主色で表示する。 */
     fun section(parent: LinearLayout, value: CharSequence, first: Boolean = false) {
         val c = parent.context
         parent.addView(
@@ -83,7 +80,7 @@ internal object Ui {
         )
     }
 
-    /** Borderless grouped container. */
+    /** 枠のないグループを作成する。 */
     fun card(parent: LinearLayout, hero: Boolean = false): LinearLayout {
         val c = parent.context
         val card =
@@ -119,7 +116,7 @@ internal object Ui {
         )
     }
 
-    /** Switch rows: readable label in both enabled and disabled states. */
+    /** スイッチの有効時と無効時のどちらでもラベルを読めるようにする。 */
     fun styleSwitch(switch: MaterialSwitch, hero: Boolean = false) {
         val c = switch.context
         switch.setTextAppearance(

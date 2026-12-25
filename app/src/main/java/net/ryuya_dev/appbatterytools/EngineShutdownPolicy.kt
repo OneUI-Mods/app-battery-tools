@@ -1,6 +1,6 @@
 package net.ryuya_dev.appbatterytools
 
-/** Missing lifecycle information always keeps the resource with its original owner. */
+/** ライフサイクル情報が不明なら、資源の管理を元の所有者に任せる。 */
 internal object EngineShutdownPolicy {
     fun mayRelease(
         destroyWithHost: Boolean?,

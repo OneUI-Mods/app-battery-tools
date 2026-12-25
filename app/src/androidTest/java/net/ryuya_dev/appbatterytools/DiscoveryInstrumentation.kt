@@ -13,7 +13,7 @@ import org.json.JSONObject
 import org.luckypray.dexkit.wrap.DexField
 import org.luckypray.dexkit.wrap.DexMethod
 
-/** Parses private, supplied APK fixtures; never starts the third-party applications. */
+/** 指定された非公開の検証用 APK を解析する。対象アプリは起動しない。 */
 class DiscoveryInstrumentation : Instrumentation() {
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
@@ -89,7 +89,7 @@ class DiscoveryInstrumentation : Instrumentation() {
             checkNotNull(pool)
             check(IdleCameraWorker.retire(executor, factory))
             val poolSize = java.util.concurrent.atomic.AtomicInteger()
-            // Probe threads alone, without sampling any camera or starting a third-party app.
+            // カメラや対象アプリを起動せず、スレッドの挙動だけを確認する。
             val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(4)
             do {
                 poolSize.set(
@@ -115,7 +115,7 @@ class DiscoveryInstrumentation : Instrumentation() {
         val unsafeType = Class.forName("sun.misc.Unsafe")
         val unsafe =
             unsafeType.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
-        // An isolated empty Java wrapper, never attached to a native Flutter engine.
+        // ネイティブの Flutter エンジンに接続していない空の Java ラッパーを使う。
         val jni =
             unsafeType
                 .getMethod("allocateInstance", Class::class.java)
@@ -148,7 +148,7 @@ class DiscoveryInstrumentation : Instrumentation() {
         }
     }
 
-    /** Invoke the real APK stop method on an unattached, empty Application. Never run onCreate. */
+    /** 未接続の空の Application で実 APK の停止メソッドを呼ぶ。onCreate は実行しない。 */
     private fun verifyWeatherStop(file: File, bindings: Map<String, String?>) {
         val loader = loader(file)
         val stop =
@@ -176,7 +176,7 @@ class DiscoveryInstrumentation : Instrumentation() {
             field.set(app, original)
             stop.invoke(app)
             check(field.get(app) == null)
-            original.schedule(task(), 3_600_000) // Reproduce: original stop did not cancel.
+            original.schedule(task(), 3_600_000) // 元の停止処理ではタイマーが取り消されないことを再現する。
         } finally {
             original.cancel()
         }
@@ -258,7 +258,7 @@ class DiscoveryInstrumentation : Instrumentation() {
             }
         stopped.javaClass.getDeclaredMethod("close").invoke(stopped)
         opened.invoke(stopped, incoming)
-        check(closeCount.get() == 0) // Reproduce the upstream abandoned-client handoff.
+        check(closeCount.get() == 0) // 元の実装で引き取り手のないクライアントが残ることを再現する。
         val cleanup = WindowsClientCleanup(getter, data, clientClose)
         check(cleanup.afterOpened(stopped, incoming))
         check(closeCount.get() == 1)

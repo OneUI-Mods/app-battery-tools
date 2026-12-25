@@ -4,11 +4,11 @@ import android.annotation.SuppressLint
 import java.lang.reflect.Modifier
 import org.luckypray.dexkit.DexKitBridge
 
-/** Proves the host's terminal callback and the framework's privately created executor. */
+/** 対象アプリの終了コールバックとフレームワークが専用に作成した実行器を特定する。 */
 internal object CameraWorkerDiscovery {
     const val FRAMEWORK = "/system/framework/framework.jar"
 
-    @SuppressLint("DuplicateCreateDexKit") // A second APK in the same durable, OS-aware generation.
+    @SuppressLint("DuplicateCreateDexKit") // 同じ OS 世代のキャッシュで管理する二つ目の APK を解析する。
     fun explore(host: DexKitBridge, framework: String): Map<String, String?> {
         val closed =
             host

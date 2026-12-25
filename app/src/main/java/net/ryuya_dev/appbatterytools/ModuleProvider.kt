@@ -9,29 +9,30 @@ import android.os.Binder
 import android.os.Bundle
 import android.os.Process
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
-/** Each target has its own generation cache and diagnostics, in this module's private data. */
+/** モジュールの内部領域で、対象別に解析世代と診断情報を管理する。 */
 class ModuleProvider : ContentProvider() {
     private data class Identity(val generation: String, val apk: String, val files: List<String>)
 
-    private class Slot {
-        val pending = AtomicBoolean()
-        val searches = AtomicInteger()
-        @Volatile var result: Pair<String, GenerationStore.Result>? = null
+    private val slots by lazy {
+        val worker = BackgroundExecutors.serial("BatteryDiscovery", idleMillis = 1_000)
+        Targets.all.associate { target ->
+            val name = target.packageName
+            name to
+                DiscoverySlot(
+                    worker,
+                    { GenerationStore(File(appContext().filesDir, "dexkit/$name")) },
+                    { notify(discoveryUri(name)) },
+                )
+        }
     }
-
-    private val slots = Targets.all.associate { it.packageName to Slot() }
-    private val worker = BackgroundExecutors.serial("BatteryDiscovery", idleMillis = 1_000)
 
     private fun appContext() = checkNotNull(context)
 
-    override fun onCreate(): Boolean {
-        // 起動直後のメインスレッド負荷を避けるため、26 ターゲットの初期化走査は非同期実行する。
-        worker.execute { Targets.all.forEach(::prepare) }
-        return true
-    }
+    private fun notify(uri: Uri) = appContext().contentResolver.notifyChange(uri, null, 0)
+
+    // 起動理由が判明する前に全対象を探索しない。
+    override fun onCreate() = true
 
     @Suppress("DEPRECATION")
     private fun identity(target: Targets.Target): Identity? =
@@ -88,52 +89,40 @@ class ModuleProvider : ContentProvider() {
             null
         }
 
-    private fun store(target: Targets.Target) =
-        GenerationStore(File(appContext().filesDir, "dexkit/${target.packageName}"))
+    private fun prepare(target: Targets.Target, identity: Identity?): GenerationStore.Result =
+        slots.getValue(target.packageName).prepare(identity?.generation) {
+            val host = checkNotNull(identity)
+            DiscoveryBindings.checked(
+                (if (target.packageName == Targets.DIGIPOLICE)
+                    DigiPoliceDiscovery.explore(host.apk, host.files)
+                else ExtraDiscovery.explore(target.packageName, host.apk)) + ("apk" to host.apk),
+                Targets.optionKeys,
+            )
+        }
+
+    private fun selected(name: String?) =
+        if (name.isNullOrBlank()) Targets.all else listOf(checkNotNull(Targets.find(name)))
 
     @Synchronized
-    private fun prepare(target: Targets.Target) {
-        val identity = identity(target) ?: return
-        val slot = slots.getValue(target.packageName)
-        if (slot.result?.first == identity.generation || slot.pending.get()) return
-        val cached = store(target).readExisting(identity.generation)
-        if (cached != null && !GenerationStore.isRetryable(cached)) {
-            slot.result = identity.generation to cached
-            return
-        }
-        if (!slot.pending.compareAndSet(false, true)) return
-        worker.execute {
-            try {
-                val resolved =
-                    store(target).readOrExplore(identity.generation) {
-                        slot.searches.incrementAndGet()
-                        DiscoveryBindings.checked(
-                            (if (target.packageName == Targets.DIGIPOLICE)
-                                DigiPoliceDiscovery.explore(identity.apk, identity.files)
-                            else ExtraDiscovery.explore(target.packageName, identity.apk)) +
-                                ("apk" to identity.apk),
-                            Targets.optionKeys,
-                        )
-                    }
-                slot.result = identity.generation to resolved
-            } finally {
-                slot.pending.set(false)
-                appContext().contentResolver.notifyChange(URI, null)
+    private fun reset(name: String?): Bundle {
+        val targets = selected(name)
+        val c = appContext()
+        val prefs = c.getSharedPreferences("settings", 0)
+        val nextEpoch = maxOf(prefs.getLong(KEY_RESET_EPOCH, 0L) + 1L, System.currentTimeMillis())
+        check(prefs.edit().putLong(KEY_RESET_EPOCH, nextEpoch).commit())
+        for (target in targets) {
+            val state = c.getSharedPreferences("status_${target.packageName}", 0)
+            if (state.getString("state", "") == "guard_blocked") {
+                state
+                    .edit()
+                    .putString("state", "waiting")
+                    .putString("error", "")
+                    .putLong("updated", System.currentTimeMillis())
+                    .apply()
             }
+            slots.getValue(target.packageName).reset { prepare(target, identity(target)) }
         }
-    }
-
-    private fun targetFor(arg: String?): Targets.Target {
-        val uid = Binder.getCallingUid()
-        val packageName = arg ?: Targets.DIGIPOLICE
-        val target = checkNotNull(Targets.find(packageName))
-        if (uid != Process.myUid() && uid != 0 && uid != 2000) {
-            check(
-                appContext().packageManager.getPackagesForUid(uid).orEmpty().contains(packageName),
-            )
-            check(identity(target) != null) { "Reviewed installed host required" }
-        }
-        return target
+        return Bundle().apply { putLong(KEY_RESET_EPOCH, nextEpoch) }
     }
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
@@ -149,34 +138,37 @@ class ModuleProvider : ContentProvider() {
         }
         if (method == "reset") {
             require(uid == 0 || uid == Process.myUid())
-            val c = appContext()
-            val prefs = c.getSharedPreferences("settings", 0)
-            val currentEpoch = prefs.getLong(KEY_RESET_EPOCH, 0L)
-            val nextEpoch = maxOf(currentEpoch + 1L, System.currentTimeMillis())
-            check(prefs.edit().putLong(KEY_RESET_EPOCH, nextEpoch).commit())
-            val targetsToReset =
-                if (arg.isNullOrBlank()) Targets.all else listOf(checkNotNull(Targets.find(arg)))
-            for (target in targetsToReset) {
-                store(target).clear()
-                slots.getValue(target.packageName).result = null
-                val statePrefs = c.getSharedPreferences("status_${target.packageName}", 0)
-                if (statePrefs.getString("state", "") == "guard_blocked") {
-                    statePrefs
-                        .edit()
-                        .putString("state", "waiting")
-                        .putString("error", "")
-                        .putLong("updated", System.currentTimeMillis())
-                        .commit()
-                }
-            }
-            worker.execute { targetsToReset.forEach(::prepare) }
-            c.contentResolver.notifyChange(URI, null)
-            return Bundle().apply { putLong(KEY_RESET_EPOCH, nextEpoch) }
+            return reset(arg)
         }
-        val target = targetFor(arg)
         val c = appContext()
-        val statePrefs = c.getSharedPreferences("status_${target.packageName}", 0)
+        if (method == "updates") {
+            require(uid == Process.myUid())
+            val target = checkNotNull(arg?.let(Targets::find))
+            return Bundle().apply { putBundle(target.packageName, status(target)) }
+        }
+        if (method == "statuses" || method == "prepare") {
+            require(uid == Process.myUid())
+            val batch = Bundle()
+            for (target in selected(arg)) {
+                val host = identity(target)
+                if (host != null && (method == "prepare" || extras?.getBoolean("grant") == true)) {
+                    runCatching { ConfigurationAccess.grant(c, target) }
+                }
+                prepare(target, host)
+                if (method == "prepare") notify(discoveryUri(target.packageName))
+                else batch.putBundle(target.packageName, status(target))
+            }
+            return batch
+        }
+        val target = checkNotNull(Targets.find(arg ?: Targets.DIGIPOLICE))
+        val external = uid != Process.myUid() && uid != 0 && uid != 2000
+        if (external) {
+            check(c.packageManager.getPackagesForUid(uid).orEmpty().contains(target.packageName))
+        }
+        val host = identity(target)
+        if (external) checkNotNull(host) { "Reviewed installed host required" }
         if (method == "report") {
+            val statePrefs = c.getSharedPreferences("status_${target.packageName}", 0)
             check(uid == Process.myUid() || (uid != 0 && uid != 2000))
             val input = checkNotNull(extras)
             val state = input.getString("state")
@@ -210,36 +202,46 @@ class ModuleProvider : ContentProvider() {
                     .putInt("released", count)
                     .putLong("updated", System.currentTimeMillis())
                     .apply()
-                c.contentResolver.notifyChange(URI, null)
+                notify(diagnosticUri(target.packageName))
             }
             return Bundle.EMPTY
         }
         require(method == "settings" || method == "status")
-        prepare(target)
-        val identity = identity(target)
-        val slot = slots.getValue(target.packageName)
-        val data = slot.result?.takeIf { identity?.generation == it.first }?.second
         val prefs = c.getSharedPreferences("settings", 0)
+        // リセット世代と解析結果の組み合わせが、リセット処理をまたがないようにする。
+        val (epoch, data) =
+            synchronized(this) {
+                prefs.getLong(KEY_RESET_EPOCH, 0L) to prepare(target, host)
+            }
         return Bundle().apply {
             putBoolean("enabled", prefs.getBoolean("enabled", true))
-            putLong(KEY_RESET_EPOCH, prefs.getLong(KEY_RESET_EPOCH, 0L))
+            putLong(KEY_RESET_EPOCH, epoch)
             target.options.forEach { putBoolean(it.key, prefs.getBoolean(it.key, true)) }
-            putString(
-                "discovery",
-                if (identity == null) "not_installed_or_untrusted"
-                else if (slot.pending.get()) "preparing" else data?.state ?: "waiting",
-            )
-            putInt("searches", slot.searches.get())
-            putBoolean("ready", data?.state == "ready")
-            if (data?.state == "ready")
+            putString("discovery", data.discoveryState)
+            putInt("searches", slots.getValue(target.packageName).searches.get())
+            putBoolean("ready", data.state == "ready")
+            if (data.state == "ready")
                 data.bindings.forEach { (key, value) -> putString(key, value) }
-            if (method == "status") {
-                putString("hostState", statePrefs.getString("state", "waiting"))
-                putString("error", statePrefs.getString("error", ""))
-                putInt("released", statePrefs.getInt("released", 0))
-                putLong("updated", statePrefs.getLong("updated", 0))
-            }
+            if (method == "status") addDiagnostics(target)
         }
+    }
+
+    private fun status(target: Targets.Target): Bundle {
+        val data = slots.getValue(target.packageName).snapshot()
+        return Bundle().apply {
+            putString("discovery", data.discoveryState)
+            putBoolean("ready", data.state == "ready")
+            putString("area_guard", data.bindings["area_guard"])
+            addDiagnostics(target)
+        }
+    }
+
+    private fun Bundle.addDiagnostics(target: Targets.Target) {
+        val state = appContext().getSharedPreferences("status_${target.packageName}", 0)
+        putString("hostState", state.getString("state", "waiting"))
+        putString("error", state.getString("error", ""))
+        putInt("released", state.getInt("released", 0))
+        putLong("updated", state.getLong("updated", 0))
     }
 
     override fun query(
@@ -268,5 +270,11 @@ class ModuleProvider : ContentProvider() {
     companion object {
         const val KEY_RESET_EPOCH = "reset_epoch"
         val URI: Uri = Uri.parse("content://${Targets.AUTHORITY}")
+        val DISCOVERY_URI: Uri = URI.buildUpon().appendPath("discovery").build()
+        val DIAGNOSTIC_URI: Uri = URI.buildUpon().appendPath("diagnostic").build()
+
+        fun discoveryUri(name: String): Uri = Uri.withAppendedPath(DISCOVERY_URI, name)
+
+        fun diagnosticUri(name: String): Uri = Uri.withAppendedPath(DIAGNOSTIC_URI, name)
     }
 }

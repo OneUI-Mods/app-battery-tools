@@ -1,6 +1,6 @@
 package net.ryuya_dev.appbatterytools
 
-/** A small LRU for reviewed pure computations. Failures are not cached. */
+/** 確認済みの純粋な計算結果を少数だけ保持し、失敗は記録しない。 */
 internal class BoundedMemo<K, V>(private val capacity: Int = 32) {
     init {
         require(capacity > 0)

@@ -1,6 +1,6 @@
 package net.ryuya_dev.appbatterytools
 
-/** A failed, completed handoff has no consumer for a subsequently opened native client. */
+/** 引き渡し失敗が確定した後に開かれたネイティブクライアントには引き取り手がいない。 */
 internal object LateClientPolicy {
     fun shouldClose(
         completed: Boolean,

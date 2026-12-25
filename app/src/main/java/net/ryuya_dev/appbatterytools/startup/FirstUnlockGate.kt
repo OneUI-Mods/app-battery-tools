@@ -5,18 +5,32 @@ import android.util.Log
 import dev.ryuya.xposedkit.CancelHandle
 import dev.ryuya.xposedkit.UnlockGate
 
+/** 初期化と再試行のどちらでも、ホストに設定取得やクラス解決の失敗を伝播させない。 */
+internal inline fun guardStartup(
+    onFailure: (Throwable) -> Unit = { Log.e("AppBatteryTools", "初期化に失敗しました", it) },
+    action: () -> Unit,
+) {
+    try {
+        action()
+    } catch (failure: Exception) {
+        onFailure(failure)
+    } catch (failure: LinkageError) {
+        onFailure(failure)
+    }
+}
+
 /** 初回ロック解除まで設定の読み取りを待ち、退役時に待機を取り消す。 */
 internal class FirstUnlockGate {
     private var waiting: CancelHandle? = null
     @Volatile private var cancelled = false
 
-    fun run(context: Context, ready: () -> Unit) {
+    fun run(context: Context, ready: () -> Unit): Unit = guardStartup {
         synchronized(this) { if (cancelled) return }
         val host = context.applicationContext ?: context
         if (UnlockGate.isUnlocked(host)) {
             val old = synchronized(this) { waiting.also { waiting = null } }
-            old?.cancel()
-            if (!cancelled) ready()
+            guardStartup { old?.cancel() }
+            if (!cancelled) guardStartup(action = ready)
             return
         }
         synchronized(this) {
@@ -34,14 +48,7 @@ internal class FirstUnlockGate {
                             if (pending) waiting = null
                             pending
                         }
-                    if (shouldRun) {
-                        // ブロードキャスト経由の例外がホストまで伝わらないようにする。
-                        try {
-                            ready()
-                        } catch (error: Throwable) {
-                            Log.e("FirstUnlockGate", "ロック解除後の初期化に失敗しました", error)
-                        }
-                    }
+                    if (shouldRun) guardStartup(action = ready)
                 }
             } catch (error: Throwable) {
                 synchronized(this) { if (waiting === CancelHandle.NO_OP) waiting = null }
@@ -63,6 +70,6 @@ internal class FirstUnlockGate {
                 cancelled = true
                 waiting.also { waiting = null }
             }
-        old?.cancel()
+        guardStartup { old?.cancel() }
     }
 }

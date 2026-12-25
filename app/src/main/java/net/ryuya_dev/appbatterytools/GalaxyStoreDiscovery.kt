@@ -4,7 +4,7 @@ import java.lang.reflect.Modifier
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.result.MethodData
 
-/** Recognize the slot-page banner player, independently of its obfuscated method names. */
+/** 難読化されたメソッド名に依存せず、スロットページのバナー再生処理を特定する。 */
 internal object GalaxyStoreDiscovery {
     const val MAIN = "com.sec.android.app.samsungapps.slotpage.GalaxyAppsMainActivity"
     private const val WRAPPER = "com.sec.android.app.samsungapps.slotpage.ExoPlayer"
@@ -105,7 +105,7 @@ internal object GalaxyStoreDiscovery {
                         it.paramTypeNames == listOf("int", "int", "boolean")
                 }
         }
-        // The real resume path must be able to issue a new play request after a stop.
+        // 停止後に本来の再開経路から再生要求を発行できることを確認する。
         val start =
             controller.methods.single { method ->
                 method.paramTypeNames == listOf("java.lang.String") &&
