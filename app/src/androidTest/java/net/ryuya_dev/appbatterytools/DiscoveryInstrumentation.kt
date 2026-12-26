@@ -26,6 +26,8 @@ class DiscoveryInstrumentation : Instrumentation() {
         for (name in
             listOf(
                 Targets.WINDOWS,
+                Targets.KEIKYU,
+                Targets.HOME_ASSISTANT,
                 Targets.EQ,
                 Targets.ECOVACS,
                 Targets.WEATHER,
@@ -53,6 +55,9 @@ class DiscoveryInstrumentation : Instrumentation() {
                 if (
                     name in
                         listOf(
+                            Targets.WINDOWS,
+                            Targets.KEIKYU,
+                            Targets.HOME_ASSISTANT,
                             Targets.SMARTTHINGS,
                             Targets.TAPO,
                             Targets.SIMEJI,

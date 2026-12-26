@@ -8,6 +8,7 @@ internal class WindowsClientCleanup(
     private val futureGetter: Method,
     private val dataGetter: Method,
     private val close: Method,
+    private val lifecycle: WindowsNanoLifecycleCleanup? = null,
 ) {
     private val closed = WeakIdentitySet()
 
@@ -17,6 +18,7 @@ internal class WindowsClientCleanup(
         val result = future.getNow(null) ?: return false
         if (!LateClientPolicy.shouldClose(true, false, dataGetter.invoke(result), client))
             return false
+        if (lifecycle != null) return lifecycle.closeLater(client) { close.invoke(it) }
         if (!closed.add(client)) return false
         close.invoke(client)
         return true

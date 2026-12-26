@@ -45,7 +45,18 @@ internal class ExtraHooks(
             when (context.packageName) {
                 Targets.WINDOWS -> {
                     if (config.getBoolean("windows_database")) windowsDatabase(config)
-                    if (config.getBoolean("windows_connections")) windowsClients(config)
+                    val nano =
+                        if (config.getBoolean("windows_nano_lifecycle")) {
+                            WindowsNanoHooks(
+                                    module,
+                                    context.classLoader,
+                                    config,
+                                    { report("error", it, null) },
+                                    ::changed,
+                                )
+                                .install()
+                        } else null
+                    if (config.getBoolean("windows_connections")) windowsClients(config, nano)
                 }
                 Targets.GOVEE,
                 Targets.SESAME -> {
@@ -83,6 +94,8 @@ internal class ExtraHooks(
                     }
                     LifecycleHooks(module, context, report, ::changed).install(config)
                 }
+                Targets.KEIKYU,
+                Targets.HOME_ASSISTANT,
                 Targets.WEATHER,
                 Targets.SMARTTHINGS,
                 Targets.TAPO,
@@ -125,23 +138,24 @@ internal class ExtraHooks(
         }
     }
 
-    private fun windowsClients(config: Bundle) {
+    private fun windowsClients(config: Bundle, nano: WindowsNanoLifecycleCleanup?) {
         val cleanup =
             WindowsClientCleanup(
                 method(config, "opened_future"),
                 method(config, "result_data"),
                 method(config, "client_close"),
+                nano,
             )
         module.hook(method(config, "opened")).intercept { chain ->
             val result = chain.proceed()
             safely {
-                if (
+                val released =
                     cleanup.afterOpened(
                         checkNotNull(chain.thisObject),
                         checkNotNull(chain.args[0]),
                     )
-                )
-                    changed()
+                // 非同期の解放はワーカー自身が完了を通知する。
+                if (released && nano == null) changed()
             }
             result
         }

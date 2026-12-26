@@ -45,7 +45,13 @@
   <string name="flag_unreviewed">設定方式が未検証の版です。開始抑止は適用待ちで、サービス終了時の解除のみ対応します。</string>
   <string name="windows_database">同じビーコン用データベースを共有する</string>
   <string name="windows_connections">接続の受け渡し失敗後に到着した通信を解放する</string>
-  <string name="windows_detail">同一プロセス内のDB重複作成を抑え、受け渡し先がなくなった新しい通信だけを閉じます。有効な接続・通知同期・ファイル転送のタイミングは変えません。</string>
+  <string name="windows_nano_lifecycle">切断済みの通信と選ばれなかった接続候補を解放する</string>
+  <string name="windows_detail">同じビーコン用DBを共有し、切断後や接続の受け渡し失敗時に残る通信資源を解放します。有効な接続・通知同期・ファイル転送のタイミングは変えません。</string>
+  <string name="keikyu_name">京急アプリ</string>
+  <string name="keikyu_marketing_alarms">マーケティングSDKの定期チェックを止める</string>
+  <string name="keikyu_detail">権限変更の確認とアラームの再登録に使う2種類のアラームだけを解除します。運行情報、時刻表、チケット、プッシュ通知の処理は変更しません。</string>
+  <string name="homeassistant_location">バックグラウンドの位置更新をまとめる</string>
+  <string name="homeassistant_detail">更新間隔を5分（最短1分）、最小移動距離を50mに設定します。位置情報は最大15分分まとめて届くため、反映が遅れる場合があります。ゾーンの出入り、高精度モード、単発測位の設定は変えません。</string>
   <string name="ble_wifi">Wi-Fi未接続中はBluetoothの探索を停止する</string>
   <string name="ble_wifi_detail">Wi-Fiに接続していない間、このアプリのBLE探索を一時停止します。再接続すると再開し、途中でアプリが停止した探索は復活させません。既存のBluetooth接続は維持します。モバイル回線だけの間は、機器の検出や自動解錠が使えなくなる場合があります。</string>
   <string name="eq_events">出力先の重複計算を省く</string>

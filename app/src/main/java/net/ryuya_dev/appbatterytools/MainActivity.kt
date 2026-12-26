@@ -194,6 +194,7 @@ class MainActivity : AppCompatActivity() {
     private fun targetTitle(target: Targets.Target): String =
         when (target.packageName) {
             Targets.WINDOWS -> getString(R.string.windows_name)
+            Targets.KEIKYU -> getString(R.string.keikyu_name)
             Targets.SESAME -> getString(R.string.sesame_name)
             Targets.WEATHER -> getString(R.string.weather_name)
             Targets.SEAD -> getString(R.string.sead_name)

@@ -1,0 +1,103 @@
+package net.ryuya_dev.appbatterytools
+
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Test
+
+class CleanupTargetsTest {
+    @Test
+    fun targetsAgreeWithManifestScopeAndSettings() {
+        val scope = File("src/main/resources/META-INF/xposed/scope.list").readLines()
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        assertEquals(Targets.all.map { it.packageName }.sorted(), scope.sorted())
+        for (name in scope) assertTrue(manifest.contains("<package android:name=\"$name\""))
+        val windows = checkNotNull(Targets.find(Targets.WINDOWS))
+        assertEquals("windows-owned-resources-v2", windows.rule)
+        assertEquals(
+            listOf("windows_database", "windows_connections", "windows_nano_lifecycle"),
+            windows.options.map { it.key },
+        )
+        assertEquals(
+            "keikyu_marketing_alarms",
+            Targets.find(Targets.KEIKYU)?.options?.single()?.key,
+        )
+        assertEquals(
+            "homeassistant_location",
+            Targets.find(Targets.HOME_ASSISTANT)?.options?.single()?.key,
+        )
+        for (name in listOf(Targets.WINDOWS, Targets.KEIKYU, Targets.HOME_ASSISTANT)) {
+            assertNull(Targets.find(name)?.backgroundGraphicsOption)
+        }
+    }
+
+    @Test
+    fun cancelsOnlyTheTwoExactMarketingActions() {
+        val prefix = "jp.iridge.appbox.marketing.sdk.action."
+        assertTrue(KeikyuMarketingAlarms.shouldCancel(prefix + "CHECK_UPDATE_STATUS"))
+        assertTrue(KeikyuMarketingAlarms.shouldCancel(prefix + "ACTION_CHECK_ALARM_STATAUS"))
+        for (other in
+            listOf(
+                null,
+                "",
+                "CHECK_UPDATE_STATUS",
+                prefix + "ACTION_CHECK_ALARM_STATUS",
+                prefix + "CHECK_UPDATE_STATUS_EXTRA",
+                "keikyu.kq_app.CHECK_UPDATE_STATUS",
+                "com.google.android.c2dm.intent.RECEIVE",
+            )) {
+            assertFalse(KeikyuMarketingAlarms.shouldCancel(other))
+        }
+    }
+
+    data class Request(
+        val priority: Int = 102,
+        val interval: Long = 60_000,
+        val minimum: Long = 30_000,
+        val delay: Long = 200_000,
+        val distance: Float = 0f,
+        val granularity: Int = 2,
+    ) {
+        class Builder(private var request: Request) {
+            fun setIntervalMillis(value: Long) = apply { request = request.copy(interval = value) }
+
+            fun setMinUpdateIntervalMillis(value: Long) = apply {
+                request = request.copy(minimum = value)
+            }
+
+            fun setMaxUpdateDelayMillis(value: Long) = apply {
+                request = request.copy(delay = value)
+            }
+
+            fun setMinUpdateDistanceMeters(value: Float) = apply {
+                request = request.copy(distance = value)
+            }
+
+            fun build(): Request {
+                check(request.priority >= 0)
+                return request
+            }
+        }
+    }
+
+    @Test
+    fun batchingCopiesOnlyTheFourBackgroundSettings() {
+        val original = Request()
+        val batching =
+            HomeAssistantLocation(checkNotNull(javaClass.classLoader), Request::class.java)
+        val result = batching.rebuild(original) { throw it }
+        assertNotSame(original, result)
+        assertEquals(Request(), original)
+        assertEquals(Request(102, 300_000, 60_000, 900_000, 50f, 2), result)
+    }
+
+    @Test
+    fun unavailableBuilderAndFailedBuildReturnExactInputAndReport() {
+        val failures = mutableListOf<Throwable>()
+        for (original in listOf(Any(), Request(priority = -1))) {
+            val batching =
+                HomeAssistantLocation(checkNotNull(javaClass.classLoader), original.javaClass)
+            assertSame(original, batching.rebuild(original) { failures.add(it) })
+        }
+        assertEquals(2, failures.size)
+    }
+}

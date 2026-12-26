@@ -40,4 +40,10 @@ internal class WeakIdentitySet {
         drain()
         return keys.add(Key(value, queue))
     }
+
+    @Synchronized
+    fun remove(value: Any): Boolean {
+        drain()
+        return keys.remove(Key(value))
+    }
 }

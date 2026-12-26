@@ -31,6 +31,8 @@ internal object ExtraDiscovery {
                 Targets.SEAD -> CameraWorkerDiscovery.explore(bridge, framework)
                 Targets.LANDROP,
                 Targets.CONTINUITY -> LifecycleDiscovery.explore(packageName, bridge)
+                Targets.KEIKYU,
+                Targets.HOME_ASSISTANT,
                 Targets.WEATHER,
                 Targets.SMARTTHINGS,
                 Targets.TAPO,
@@ -107,7 +109,7 @@ internal object ExtraDiscovery {
             "opened_future" to getter.descriptor,
             "result_data" to data.descriptor,
             "client_close" to close.descriptor,
-        )
+        ) + WindowsNanoDiscovery.explore(bridge, adapter, close)
     }
 
     private fun equalizer(bridge: DexKitBridge): Map<String, String?> {

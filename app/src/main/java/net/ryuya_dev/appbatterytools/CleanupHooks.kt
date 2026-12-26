@@ -35,6 +35,9 @@ internal class CleanupHooks(
 
     fun install(config: Bundle) {
         when (context.packageName) {
+            Targets.KEIKYU -> if (config.getBoolean("keikyu_marketing_alarms")) keikyu(config)
+            Targets.HOME_ASSISTANT ->
+                if (config.getBoolean("homeassistant_location")) homeAssistant(config)
             Targets.WEATHER -> weather(config)
             Targets.SMARTTHINGS -> smartThings(config)
             Targets.TAPO -> tapo(config)
@@ -50,6 +53,28 @@ internal class CleanupHooks(
                 }
             }
             else -> error("Unknown cleanup target")
+        }
+    }
+
+    private fun keikyu(config: Bundle) {
+        val cancel = method(config, "keikyu_cancel")
+        module.hook(method(config, "keikyu_schedule")).intercept { chain ->
+            val action = chain.args[2]
+            if (!KeikyuMarketingAlarms.shouldCancel(action)) return@intercept chain.proceed()
+            safely { cancel.invoke(null, chain.args[0], action) }
+            changed()
+            null
+        }
+    }
+
+    private fun homeAssistant(config: Bundle) {
+        val create = method(config, "homeassistant_request")
+        val batching = HomeAssistantLocation(context.classLoader, create.returnType)
+        module.hook(create).intercept { chain ->
+            val original = chain.proceed() ?: return@intercept null
+            val request = batching.rebuild(original) { report("error", it, null) }
+            if (request !== original) changed()
+            request
         }
     }
 

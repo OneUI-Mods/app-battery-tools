@@ -4,7 +4,7 @@
 
 [日本語](README.md) · [English](README.en.md)
 
-対象アプリごとの不要な電池・メモリ消費を抑えるVector / Xposedモジュールです。v0.9.14はAndroid 15〜17（targetSdk 37）、libxposed API 102に対応します。
+対象アプリごとの不要な電池・メモリ消費を抑えるVector / Xposedモジュールです。v0.9.17はAndroid 15〜17（targetSdk 37）、libxposed API 102に対応します。
 
 安定版は [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) または [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest) からインストール・更新できます。
 
@@ -21,7 +21,9 @@
 | アプリ | 個別に切り替えできる処理 |
 | --- | --- |
 | Samsungの表示調整 | カメラ終了後の専用待機スレッドを、GCに依存せず休止できるようにする |
-| Windowsにリンク | 同じビーコン用DBの共有、受け渡しに失敗した後に到着した通信クライアントの解放 |
+| Windowsにリンク | ビーコン用DBの共有、受け渡し失敗後に届いたクライアントの解放、切断済みの通信と選ばれなかった接続候補の解放 |
+| 京急アプリ | マーケティングSDKが権限変更の確認とアラームの再登録に使う2種類の定期アラームを停止 |
+| Home Assistant | バックグラウンド測位を5分間隔（最短1分）、最小移動距離50mに変更。最大15分分をまとめて受け取るため位置の反映が遅れることがあります。ゾーンの出入り、高精度モード、単発測位は対象外 |
 | Govee Home | Wi-Fi未接続中のBLE探索を停止し、再接続で復帰 |
 | セサミ | Wi-Fi未接続中のBLE探索を停止し、再接続で復帰 |
 | Earpiece EQ | 同じ出力先ID・検証用正規表現の再計算を再利用 |
@@ -70,7 +72,7 @@ LANDropは画面が所有するエンジンの終了を確認した場合だけ�
 2. App Battery Toolsの「状態」で解析完了を確認します。
 3. 対象アプリを再起動します。OSの再起動は不要です。
 
-「アプリ」タブに全体スイッチとアプリ別スイッチがあります。WindowsのDB共有と通信解放、SimejiのANR監視停止とメモリ解放、Dynamic Islandの各項目は個別に切り替えできます。変更は対象アプリの再起動後に反映されます。
+「アプリ」タブに全体スイッチとアプリ別スイッチがあります。WindowsにリンクのDB共有、受け渡し失敗時の解放、切断済み通信と接続候補の解放、SimejiのANR監視停止とメモリ解放、Dynamic Islandの各項目は個別に切り替えできます。変更は対象アプリの再起動後に反映されます。
 
 ### クラッシュ保護（CrashGuard）
 

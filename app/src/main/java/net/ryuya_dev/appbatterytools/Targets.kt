@@ -26,6 +26,8 @@ object Targets {
     }
 
     const val WINDOWS = "com.microsoft.appmanager"
+    const val KEIKYU = "keikyu.kq_app"
+    const val HOME_ASSISTANT = "io.homeassistant.companion.android"
     const val GOVEE = "com.govee.home"
     const val SESAME = "co.candyhouse.sesame2"
     const val EQ = "rakkashin.earpieceeq"
@@ -81,11 +83,30 @@ object Targets {
                 WINDOWS,
                 "Link to Windows",
                 "e843ee3da1195d6afb89caa3ce7427b08fc01fd878a24fa56e962c35c71d5e70",
-                "windows-owned-resources-v1",
+                "windows-owned-resources-v2",
                 R.string.windows_detail,
                 listOf(
                     Option("windows_database", R.string.windows_database),
                     Option("windows_connections", R.string.windows_connections),
+                    Option("windows_nano_lifecycle", R.string.windows_nano_lifecycle),
+                ),
+            ),
+            Target(
+                KEIKYU,
+                "Keikyu App",
+                "529fe6f320a7f388f72ee840e59fb2add5f6ab6e07361d29857fcc4d229950c3",
+                "keikyu-appbox-marketing-alarms-v1",
+                R.string.keikyu_detail,
+                listOf(Option("keikyu_marketing_alarms", R.string.keikyu_marketing_alarms)),
+            ),
+            Target(
+                HOME_ASSISTANT,
+                "Home Assistant",
+                "11194ba809b42ddf0e1a7dec6842a59c7ff1119c5482e95febffd5c6014daa5a",
+                "homeassistant-location-batching-v1",
+                R.string.homeassistant_detail,
+                listOf(
+                    Option("homeassistant_location", R.string.homeassistant_location),
                 ),
             ),
             Target(

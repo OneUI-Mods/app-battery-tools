@@ -3,6 +3,8 @@
     <queries>
         <package android:name="com.sec.android.app.samsungapps" /><package android:name="jp.co.dawncorp.DigiPolice" />
         <package android:name="com.microsoft.appmanager" />
+        <package android:name="keikyu.kq_app" />
+        <package android:name="io.homeassistant.companion.android" />
         <package android:name="com.govee.home" />
         <package android:name="co.candyhouse.sesame2" />
         <package android:name="rakkashin.earpieceeq" />

@@ -44,7 +44,13 @@ Last cleanup: %3$d callbacks
   <string name="flag_unreviewed">Area setting model changed: start blocking awaits review; lifecycle cleanup remains available</string>
   <string name="windows_database">Reuse the same beacon database</string>
   <string name="windows_connections">Close clients arriving after a failed connection handoff</string>
-  <string name="windows_detail">Shares one database per process and releases only newly opened clients whose handoff already failed. Active connections, notification sync and file transfers retain their original timing.</string>
+  <string name="windows_nano_lifecycle">Release disconnected sessions and unused connection candidates</string>
+  <string name="windows_detail">Shares the beacon database and releases resources left after disconnection or a failed handoff. Active connections, notification sync and file transfers retain their original timing.</string>
+  <string name="keikyu_name">Keikyu App</string>
+  <string name="keikyu_marketing_alarms">Stop periodic checks by the marketing SDK</string>
+  <string name="keikyu_detail">Cancels only the two alarms that check permission changes and reschedule alarms. Train information, timetables, tickets and push notifications are unaffected.</string>
+  <string name="homeassistant_location">Batch background location updates</string>
+  <string name="homeassistant_detail">Requests updates every 5 minutes, at least 1 minute and 50 m apart. Batching can delay delivery by up to 15 minutes. Zone entry and exit, high accuracy mode and one-time requests keep their settings.</string>
   <string name="ble_wifi">Pause Bluetooth scanning when Wi-Fi is disconnected</string>
   <string name="ble_wifi_detail">Pauses this app’s BLE discovery while disconnected from Wi-Fi. Requested scans resume when Wi-Fi reconnects; scans explicitly stopped in the meantime stay stopped. Existing Bluetooth connections are retained. Discovery and automatic unlock may be unavailable while using only mobile data.</string>
   <string name="eq_events">Reuse repeated output-route calculations</string>

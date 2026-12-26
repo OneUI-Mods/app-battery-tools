@@ -10,6 +10,8 @@ internal object CleanupDiscovery {
 
     fun explore(packageName: String, bridge: DexKitBridge): Map<String, String?> =
         when (packageName) {
+            Targets.KEIKYU -> keikyu(bridge)
+            Targets.HOME_ASSISTANT -> homeAssistant(bridge)
             Targets.WEATHER -> weather(bridge)
             Targets.SMARTTHINGS -> smartThings(bridge)
             Targets.TAPO -> tapo(bridge)
@@ -19,6 +21,66 @@ internal object CleanupDiscovery {
 
     private fun MethodData.calls(owner: String, name: String): Boolean = invokes.any {
         it.declaredClassName == owner && it.name == name
+    }
+
+    private fun keikyu(bridge: DexKitBridge): Map<String, String> {
+        val schedule =
+            bridge
+                .findMethod {
+                    matcher {
+                        usingStrings("<ALARM> NextAlarm Set: action=")
+                        paramTypes("android.content.Context", "long", "java.lang.String")
+                        returnType("void")
+                    }
+                }
+                .single {
+                    Modifier.isStatic(it.modifiers) &&
+                        it.calls("android.app.AlarmManager", "setAndAllowWhileIdle") &&
+                        it.calls("android.app.AlarmManager", "setExactAndAllowWhileIdle")
+                }
+        val cancel =
+            checkNotNull(schedule.declaredClass)
+                .findMethod {
+                    matcher {
+                        usingStrings("<ALARM> Alarm Cancelled: action=")
+                        paramTypes("android.content.Context", "java.lang.String")
+                        returnType("void")
+                    }
+                }
+                .single {
+                    Modifier.isStatic(it.modifiers) &&
+                        it.calls("android.app.AlarmManager", "cancel")
+                }
+        return mapOf(
+            "contract" to "keikyu-appbox-marketing-alarms",
+            "keikyu_schedule" to schedule.descriptor,
+            "keikyu_cancel" to cancel.descriptor,
+        )
+    }
+
+    private fun homeAssistant(bridge: DexKitBridge): Map<String, String> {
+        val create =
+            bridge
+                .findClass {
+                    matcher {
+                        usingStrings(
+                            "io.homeassistant.companion.android.background.PROCESS_UPDATES",
+                        )
+                    }
+                }
+                .flatMap { it.methods }
+                .single { method ->
+                    method.paramTypeNames.isEmpty() &&
+                        method.returnTypeName ==
+                            "com.google.android.gms.location.LocationRequest" &&
+                        method.usingNumbers
+                            .map { it.longValue() }
+                            .containsAll(listOf(60_000L, 30_000L, 200_000L, 102L))
+                }
+        return mapOf(
+            "contract" to "homeassistant-location-batching",
+            "homeassistant_request" to create.descriptor,
+        )
     }
 
     private fun weather(bridge: DexKitBridge): Map<String, String?> {
