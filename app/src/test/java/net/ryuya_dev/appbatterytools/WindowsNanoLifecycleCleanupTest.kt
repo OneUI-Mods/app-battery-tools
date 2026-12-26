@@ -14,21 +14,142 @@ class WindowsNanoLifecycleCleanupTest {
     private val errors = ConcurrentLinkedQueue<Throwable>()
     private val changes = AtomicInteger()
     private val servers = ConcurrentLinkedQueue<Pair<Any, Thread>>()
-    private val cleanup =
-        WindowsNanoLifecycleCleanup({ errors.add(it) }, { changes.incrementAndGet() }) {
-            servers.add(it to Thread.currentThread())
-        }
     private val calls = ConcurrentLinkedQueue<Pair<Any, Thread>>()
-    private val close: (Any) -> Unit = { calls.add(it to Thread.currentThread()) }
+    private val finalizations = ConcurrentLinkedQueue<Pair<Any, Thread>>()
+    private val order = ConcurrentLinkedQueue<Pair<String, Any>>()
+    private val cleanup =
+        WindowsNanoLifecycleCleanup(
+            { errors.add(it) },
+            { changes.incrementAndGet() },
+            serverClose = {
+                servers.add(it to Thread.currentThread())
+                order.add("Close" to it)
+            },
+            serverFinalize = ::finalizeHandle,
+            clientFinalize = ::finalizeHandle,
+        )
+    private val close: (Any) -> Unit = {
+        calls.add(it to Thread.currentThread())
+        order.add("Close" to it)
+    }
 
-    private fun drain() {
-        val done = CountDownLatch(1)
-        cleanup.submit { done.countDown() }
-        assertTrue(done.await(3, TimeUnit.SECONDS))
+    private fun finalizeHandle(handle: Any) {
+        cleanup.nativeFinalize(handle) {
+            finalizations.add(handle to Thread.currentThread())
+            assertNull(cleanup.nativeFinalize(handle) { fail("解放処理に再入した") })
+            order.add("finalize" to handle)
+        }
+    }
+
+    private fun drain(lifecycle: WindowsNanoLifecycleCleanup = cleanup) {
+        // クライアントの処理から追加されるサーバーの処理まで待つ。
+        repeat(2) {
+            val done = CountDownLatch(1)
+            lifecycle.submit { done.countDown() }
+            assertTrue(done.await(3, TimeUnit.SECONDS))
+        }
         assertTrue(errors.toString(), errors.isEmpty())
     }
 
     @After fun retire() = cleanup.retire()
+
+    @Test
+    fun explicitServerCloseFinalizesOnceOnWorkerAfterSynchronousNotification() {
+        val server = Any()
+        repeat(2) {
+            cleanup.explicit(server, true) {
+                cleanup.onClosed(server, close, ::finalizeHandle) {}
+                if (it == 0) assertTrue(cleanup.idle())
+                cleanup.nativeClose(server, close, ::finalizeHandle) { close(server) }
+            }
+        }
+        drain()
+        assertNull(cleanup.nativeFinalize(server) { fail("サーバーを再解放した") })
+        assertEquals(listOf("Close" to server, "finalize" to server), order.toList())
+        assertSame(Thread.currentThread(), calls.single().second)
+        assertNotSame(Thread.currentThread(), finalizations.single().second)
+        assertEquals("WindowsNanoClose", finalizations.single().second.name)
+        assertEquals(1, changes.get())
+    }
+
+    private fun assertClientThenServer(client: Any, server: Any) {
+        drain()
+        assertNull(cleanup.nativeFinalize(client) { fail("クライアントを再解放した") })
+        assertNull(cleanup.nativeFinalize(server) { fail("サーバーを再解放した") })
+        assertEquals(
+            listOf(
+                "Close" to client,
+                "finalize" to client,
+                "Close" to server,
+                "finalize" to server,
+            ),
+            order.toList(),
+        )
+        val worker = servers.single().second
+        assertNotSame(Thread.currentThread(), worker)
+        assertTrue(finalizations.all { it.second === worker })
+    }
+
+    @Test
+    fun clientNotificationClosesAndFinalizesBothInOrderOnOneWorker() {
+        val client = Any()
+        val server = Any()
+        cleanup.associateServer(client, server)
+        cleanup.onClosed(client, close, ::finalizeHandle) { assertTrue(order.isEmpty()) }
+        assertClientThenServer(client, server)
+        assertSame(servers.single().second, calls.single().second)
+        assertEquals(2, changes.get())
+    }
+
+    @Test
+    fun explicitClientFinalizesBeforeServerEvenWithSynchronousNotification() {
+        val client = Any()
+        val server = Any()
+        cleanup.associateServer(client, server)
+        val result =
+            cleanup.explicit(client, false) {
+                cleanup.nativeClose(client, close, ::finalizeHandle) {
+                    cleanup.onClosed(client, close, ::finalizeHandle) {}
+                    drain()
+                    assertTrue(order.isEmpty())
+                    close(client)
+                    client
+                }
+            }
+        assertSame(client, result)
+        assertClientThenServer(client, server)
+        assertSame(Thread.currentThread(), calls.single().second)
+        assertEquals(2, changes.get())
+    }
+
+    @Test
+    fun duplicateNotificationsWhileQueuedCannotFinalizeBeforeClose() {
+        val client = Any()
+        val server = Any()
+        cleanup.associateServer(client, server)
+        val gate = CountDownLatch(1)
+        cleanup.submit { check(gate.await(3, TimeUnit.SECONDS)) }
+        try {
+            repeat(3) { cleanup.onClosed(client, close, ::finalizeHandle) {} }
+            assertNull(cleanup.nativeFinalize(client) { fail("予約済みの解放に割り込んだ") })
+            assertTrue(order.isEmpty())
+        } finally {
+            gate.countDown()
+        }
+        assertClientThenServer(client, server)
+    }
+
+    @Test
+    fun unmanagedFinalizerPassesThroughEvenForAnEqualHandle() {
+        val managed = listOf(1)
+        val other = listOf(1)
+        assertTrue(cleanup.finalizeLater(managed, ::finalizeHandle))
+        assertFalse(cleanup.finalizeLater(managed, ::finalizeHandle))
+        drain()
+        assertSame(managed, finalizations.single().first)
+        assertNull(cleanup.nativeFinalize(managed) { fail("解放済み") })
+        repeat(2) { assertSame(other, cleanup.nativeFinalize(other) { other }) }
+    }
 
     @Test
     fun disconnectReleasesOnlyTheAssociatedServerAfterTheCallback() {
@@ -68,9 +189,11 @@ class WindowsNanoLifecycleCleanupTest {
         cleanup.onClosed(late, close) {}
         drain()
         assertTrue(servers.isEmpty())
+        assertTrue(finalizations.isEmpty())
         cleanup.onClosed(active, close) {}
         drain()
         assertSame(server, servers.single().first)
+        assertSame(server, finalizations.single().first)
     }
 
     @Test
@@ -80,17 +203,15 @@ class WindowsNanoLifecycleCleanupTest {
         cleanup.associateServer(client, server)
         repeat(2) {
             cleanup.explicit(client, false) {
-                cleanup.nativeClose(client, close) {
+                cleanup.nativeClose(client, close, ::finalizeHandle) {
                     assertTrue(servers.isEmpty())
                     close(client)
                 }
             }
         }
-        drain()
+        assertClientThenServer(client, server)
         assertSame(Thread.currentThread(), calls.single().second)
-        assertSame(server, servers.single().first)
-        assertNotSame(Thread.currentThread(), servers.single().second)
-        assertEquals(1, changes.get())
+        assertEquals(2, changes.get())
     }
 
     @Test
@@ -98,15 +219,31 @@ class WindowsNanoLifecycleCleanupTest {
         val client = Any()
         val server = Any()
         cleanup.associateServer(client, server)
-        cleanup.nativeClose(client, close) {
+        cleanup.nativeClose(client, close, ::finalizeHandle) {
+            cleanup.onClosed(client, close, ::finalizeHandle) {}
+            drain()
+            assertTrue(order.isEmpty())
             close(client)
-            cleanup.onClosed(client, close) {}
         }
-        cleanup.onClosed(client, close) {}
-        drain()
-        assertSame(client, calls.single().first)
-        assertSame(server, servers.single().first)
-        assertNotSame(Thread.currentThread(), servers.single().second)
+        cleanup.onClosed(client, close, ::finalizeHandle) {}
+        assertClientThenServer(client, server)
+    }
+
+    @Test
+    fun notificationOnAnotherThreadWaitsForNativeCloseToReturn() {
+        val client = Any()
+        val server = Any()
+        cleanup.associateServer(client, server)
+        cleanup.explicit(client, false) {
+            cleanup.nativeClose(client, close, ::finalizeHandle) {
+                CompletableFuture.runAsync { cleanup.onClosed(client, close, ::finalizeHandle) {} }
+                    .get(3, TimeUnit.SECONDS)
+                drain()
+                assertTrue(order.isEmpty())
+                close(client)
+            }
+        }
+        assertClientThenServer(client, server)
     }
 
     @Test
@@ -116,18 +253,20 @@ class WindowsNanoLifecycleCleanupTest {
         cleanup.associateServer(client, server)
         assertThrows(IllegalStateException::class.java) {
             cleanup.explicit(client, false) {
-                cleanup.nativeClose(client, close) { error("終了失敗") }
+                cleanup.nativeClose(client, close, ::finalizeHandle) { error("終了失敗") }
             }
         }
         drain()
         assertTrue(servers.isEmpty())
-        cleanup.onClosed(client, close) {}
+        assertTrue(finalizations.isEmpty())
+        cleanup.onClosed(client, close, ::finalizeHandle) {}
         drain()
         assertSame(server, servers.single().first)
+        assertEquals(listOf(client, server), finalizations.map { it.first })
     }
 
     @Test
-    fun workerPassesThroughHookedNativeMethodsOnlyOncePerHandle() {
+    fun missingFinalizersStillPassBothHookedClosesOnlyOnce() {
         lateinit var lifecycle: WindowsNanoLifecycleCleanup
         val throughHook: (Any) -> Unit = { handle ->
             lifecycle.nativeClose(handle, close) { close(handle) }
@@ -137,16 +276,16 @@ class WindowsNanoLifecycleCleanupTest {
         val server = Any()
         try {
             lifecycle.associateServer(client, server)
-            lifecycle.onClosed(client, throughHook) {}
-            val done = CountDownLatch(1)
-            lifecycle.submit { done.countDown() }
-            assertTrue(done.await(3, TimeUnit.SECONDS))
+            lifecycle.onClosed(client, throughHook, null) {}
+            drain(lifecycle)
             lifecycle.associateServer(client, server)
             throughHook(client)
             throughHook(server)
             assertTrue(errors.toString(), errors.isEmpty())
             assertEquals(listOf(client, server), calls.map { it.first })
             assertTrue(calls.all { it.second !== Thread.currentThread() })
+            assertSame(client, lifecycle.nativeFinalize(client) { client })
+            assertSame(server, lifecycle.nativeFinalize(server) { server })
         } finally {
             lifecycle.retire()
         }
@@ -180,9 +319,12 @@ class WindowsNanoLifecycleCleanupTest {
         cleanup.submit { check(gate.await(3, TimeUnit.SECONDS)) }
         try {
             cleanup.onClosed(client, close) {}
-            cleanup.explicit(server, true) {
-                cleanup.onClosed(server, close) {}
-                cleanup.nativeClose(server, close) { close(server) }
+            // クライアントの終了後、予約済みのサーバー終了より先にホストから終了する。
+            cleanup.submit {
+                cleanup.explicit(server, true) {
+                    cleanup.onClosed(server, close) {}
+                    cleanup.nativeClose(server, close) { close(server) }
+                }
             }
         } finally {
             gate.countDown()
@@ -249,9 +391,14 @@ class WindowsNanoLifecycleCleanupTest {
         val client = LateClient()
         assertFalse(late.afterOpened(Handoff(client), client))
         assertTrue(late.afterOpened(Handoff(null), client))
-        cleanup.onClosed(client, { client.close() }) {}
         drain()
         assertEquals(1, client.calls.get())
+        assertSame(client, finalizations.single().first)
+        assertNotSame(Thread.currentThread(), finalizations.single().second)
+        cleanup.onClosed(client, { client.close() }, ::finalizeHandle) {}
+        drain()
+        assertEquals(1, client.calls.get())
+        assertEquals(1, finalizations.size)
         assertEquals(1, changes.get())
     }
 
@@ -319,11 +466,13 @@ class WindowsNanoLifecycleCleanupTest {
                 thread {
                     start.await()
                     for (handle in handles) {
-                        if (index % 2 == 0) cleanup.onClosed(handle, close) {}
+                        if (index % 2 == 0) cleanup.onClosed(handle, close, ::finalizeHandle) {}
                         else
                             cleanup.explicit(handle, true) {
-                                cleanup.onClosed(handle, close) {}
-                                cleanup.nativeClose(handle, close) { close(handle) }
+                                cleanup.onClosed(handle, close, ::finalizeHandle) {}
+                                cleanup.nativeClose(handle, close, ::finalizeHandle) {
+                                    close(handle)
+                                }
                             }
                     }
                 }
@@ -336,6 +485,9 @@ class WindowsNanoLifecycleCleanupTest {
         drain()
         assertEquals(handles.size, calls.size)
         assertEquals(handles.toSet(), calls.map { it.first }.toSet())
+        for (actions in order.groupBy({ it.second }, { it.first }).values) {
+            assertEquals(listOf("Close", "finalize"), actions)
+        }
     }
 
     @Test

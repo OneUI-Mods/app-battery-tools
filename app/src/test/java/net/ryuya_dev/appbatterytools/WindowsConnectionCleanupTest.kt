@@ -53,8 +53,14 @@ class WindowsConnectionCleanupTest {
 
     private val errors = ConcurrentLinkedQueue<Throwable>()
     private val closedServers = ConcurrentLinkedQueue<Any>()
+    private val finalizedServers = ConcurrentLinkedQueue<Any>()
     private val cleanup =
-        WindowsNanoLifecycleCleanup({ errors.add(it) }, {}) { closedServers.add(it) }
+        WindowsNanoLifecycleCleanup(
+            { errors.add(it) },
+            {},
+            serverClose = { closedServers.add(it) },
+            serverFinalize = { finalizedServers.add(it) },
+        )
     private val owner = Owner()
     private val methods =
         mapOf(
@@ -96,9 +102,11 @@ class WindowsConnectionCleanupTest {
     }
 
     private fun drain() {
-        val done = CountDownLatch(1)
-        cleanup.submit { done.countDown() }
-        assertTrue(done.await(3, TimeUnit.SECONDS))
+        repeat(2) {
+            val done = CountDownLatch(1)
+            cleanup.submit { done.countDown() }
+            assertTrue(done.await(3, TimeUnit.SECONDS))
+        }
         assertTrue(errors.toString(), errors.isEmpty())
     }
 
@@ -193,7 +201,11 @@ class WindowsConnectionCleanupTest {
             cleanup.associateServer(handle.client, old.server.connect)
             old.server.opened.complete(OpenResult(handle.client))
             old.handle = handle
-            assertTrue(connections.protectServer(old.server.connect))
+            val server = old.server.connect
+            cleanup.explicit(server, true) {
+                cleanup.onClosed(server, { closedServers.add(it) }, { finalizedServers.add(it) }) {}
+                assertTrue(connections.protectServer(server))
+            }
             assertFalse(connections.protectServer(Any()))
             assertSame(handle.disconnect, connections.protectedDisconnect(handle))
             assertNull(connections.protectedDisconnect(Handle()))
@@ -204,6 +216,7 @@ class WindowsConnectionCleanupTest {
         drain()
         assertEquals(0, handle.closes)
         assertTrue(closedServers.isEmpty())
+        assertTrue(finalizedServers.isEmpty())
         old.beforeStop = null
         owner.winner.complete(Handle())
         connections.afterConnected(owner, old, owner, handle)
@@ -212,6 +225,7 @@ class WindowsConnectionCleanupTest {
         cleanup.onClosed(handle.client, {}) {}
         drain()
         assertSame(old.server.connect, closedServers.single())
+        assertSame(old.server.connect, finalizedServers.single())
     }
 
     @Test

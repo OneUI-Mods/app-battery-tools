@@ -28,6 +28,12 @@ internal object WindowsNanoDiscovery {
     private fun MethodData.isClosedCallback() =
         name == "OnClosed" && instance("void", "int", STRING)
 
+    // Close と同じ実装クラスに宣言された JNI だけを使い、継承した finalize は対象外とする。
+    private fun MethodData.nativeFinalize() =
+        declaredClass?.methods?.singleOrNull {
+            it.name == "finalize" && Modifier.isNative(it.modifiers) && it.instance("void")
+        }
+
     fun explore(
         bridge: DexKitBridge,
         server: ClassData,
@@ -112,18 +118,8 @@ internal object WindowsNanoDiscovery {
         fun implementation(type: String) = nativeCloses.single { method ->
             method.declaredClass?.interfaces?.any { it.name == type } == true
         }
-        val required =
-            mapOf(
-                "server_connect_field" to connectField.descriptor,
-                "server_adapter_on_closed" to serverClosed.descriptor,
-                "server_adapter_close" to serverClose.descriptor,
-                "connect_close" to connectClose.descriptor,
-                "connect_native_close" to implementation(connectField.typeName).descriptor,
-                "client_adapter_on_closed" to clientClosed.descriptor,
-                "client_adapter_close_async" to closeAsync.descriptor,
-                "client_adapter_client_field" to clientField.descriptor,
-                "client_native_close" to implementation(clientField.typeName).descriptor,
-            )
+        val nativeConnectClose = implementation(connectField.typeName)
+        val nativeClientClose = implementation(clientField.typeName)
         // 非ルーティング版が消えた世代でも、両アダプターの解放は独立して維持する。
         val optional =
             try {
@@ -131,7 +127,22 @@ internal object WindowsNanoDiscovery {
             } catch (_: Exception) {
                 emptyMap()
             }
-        return required + optional
+        return buildMap {
+            put("server_connect_field", connectField.descriptor)
+            put("server_adapter_on_closed", serverClosed.descriptor)
+            put("server_adapter_close", serverClose.descriptor)
+            put("connect_close", connectClose.descriptor)
+            put("connect_native_close", nativeConnectClose.descriptor)
+            nativeConnectClose.nativeFinalize()?.let {
+                put("connect_native_finalize", it.descriptor)
+            }
+            put("client_adapter_on_closed", clientClosed.descriptor)
+            put("client_adapter_close_async", closeAsync.descriptor)
+            put("client_adapter_client_field", clientField.descriptor)
+            put("client_native_close", nativeClientClose.descriptor)
+            nativeClientClose.nativeFinalize()?.let { put("client_native_finalize", it.descriptor) }
+            putAll(optional)
+        }
     }
 
     private fun service(

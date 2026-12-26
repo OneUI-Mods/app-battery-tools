@@ -18,7 +18,7 @@ internal class WindowsClientCleanup(
         val result = future.getNow(null) ?: return false
         if (!LateClientPolicy.shouldClose(true, false, dataGetter.invoke(result), client))
             return false
-        if (lifecycle != null) return lifecycle.closeLater(client) { close.invoke(it) }
+        if (lifecycle != null) return lifecycle.closeLateClient(client) { close.invoke(it) }
         if (!closed.add(client)) return false
         close.invoke(client)
         return true

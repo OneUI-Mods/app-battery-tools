@@ -15,12 +15,37 @@ internal class WindowsNanoHooks(
     private val changed: () -> Unit,
 ) {
     private val connectClose = method("connect_close")
-    private val cleanup = WindowsNanoLifecycleCleanup(failed, changed) { connectClose.invoke(it) }
+    private val connectFinalize = optionalMethod("connect_native_finalize")
+    private val clientFinalize = optionalMethod("client_native_finalize")
+    private val cleanup =
+        WindowsNanoLifecycleCleanup(
+            failed,
+            changed,
+            serverClose = { connectClose.invoke(it) },
+            serverFinalize = connectFinalize.asFinalizer(),
+            clientFinalize = clientFinalize.asFinalizer(),
+        )
 
     private fun method(key: String) =
         DexMethod(checkNotNull(config.getString(key))).getMethodInstance(loader).apply {
             isAccessible = true
         }
+
+    private fun optionalMethod(key: String): Method? {
+        if (config.getString(key) == null) return null
+        return try {
+            method(key)
+        } catch (error: Exception) {
+            failed(error)
+            null
+        } catch (error: LinkageError) {
+            failed(error)
+            null
+        }
+    }
+
+    private fun Method?.asFinalizer(): ((Any) -> Unit)? =
+        this?.let { method -> { handle -> method.invoke(handle) } }
 
     private fun field(key: String) =
         DexField(checkNotNull(config.getString(key))).getFieldInstance(loader).apply {
@@ -39,6 +64,7 @@ internal class WindowsNanoHooks(
             method("server_adapter_close"),
             connectClose,
             method("connect_native_close"),
+            connectFinalize,
             server = true,
             connections,
         )
@@ -48,6 +74,7 @@ internal class WindowsNanoHooks(
             method("client_adapter_close_async"),
             method("client_close"),
             method("client_native_close"),
+            clientFinalize,
             server = false,
             connections,
         )
@@ -81,14 +108,23 @@ internal class WindowsNanoHooks(
         explicit: Method,
         close: Method,
         nativeClose: Method,
+        nativeFinalize: Method?,
         server: Boolean,
         connections: WindowsConnectionCleanup?,
     ) {
         val release: (Any) -> Unit = { close.invoke(it) }
+        val finalize = nativeFinalize.asFinalizer()
+        if (nativeFinalize != null) {
+            module.hook(nativeFinalize).intercept { chain ->
+                val handle = chain.thisObject ?: return@intercept chain.proceed()
+                cleanup.nativeFinalize(handle) { chain.proceed() }
+            }
+        }
         module.hook(nativeClose).intercept { chain ->
             val handle = chain.thisObject ?: return@intercept chain.proceed()
+            // 採用されたサーバーでは Close も finalize の予約も行わない。
             if (server && connections?.protectServer(handle) == true) return@intercept null
-            cleanup.nativeClose(handle, release) { chain.proceed() }
+            cleanup.nativeClose(handle, release, finalize) { chain.proceed() }
         }
         module.hook(explicit).intercept { chain ->
             val adapter = chain.thisObject ?: return@intercept chain.proceed()
@@ -101,7 +137,7 @@ internal class WindowsNanoHooks(
         }
         module.hook(onClosed).intercept { chain ->
             val handle = field.get(chain.thisObject) ?: return@intercept chain.proceed()
-            cleanup.onClosed(handle, release) { chain.proceed() }
+            cleanup.onClosed(handle, release, finalize) { chain.proceed() }
         }
     }
 }

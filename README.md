@@ -4,7 +4,7 @@
 
 [日本語](README.md) · [English](README.en.md)
 
-対象アプリごとの不要な電池・メモリ消費を抑えるVector / Xposedモジュールです。v0.9.22はAndroid 15〜17（targetSdk 37）、libxposed API 102に対応します。
+対象アプリごとの不要な電池・メモリ消費を抑えるVector / Xposedモジュールです。v0.9.23はAndroid 15〜17（targetSdk 37）、libxposed API 102に対応します。
 
 安定版は [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) または [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest) からインストール・更新できます。
 
@@ -21,7 +21,7 @@
 | アプリ | 個別に切り替えできる処理 |
 | --- | --- |
 | Samsungの表示調整 | カメラ終了後の専用待機スレッドを、GCに依存せず休止できるようにする |
-| Windowsにリンク | ビーコン用DBの共有、受け渡し失敗後に届いたクライアントの解放、切断後のクライアント・サーバーと未使用の接続候補の解放、診断ジョブの停止、ツーフォンモードとSamsung MDXの機能判定の再利用、外部ストレージ全体の再スキャン抑制 |
+| Windowsにリンク | ビーコン用DBの共有、受け渡しに失敗したクライアントと未使用の接続候補の解放、切断後に残るNanoのスレッドとUDPソケットの解放、診断ジョブの停止、ツーフォンモードとSamsung MDXの機能判定の再利用、外部ストレージ全体の再スキャン抑制 |
 | 京急アプリ | マーケティングSDKが権限変更の確認とアラームの再登録に使う2種類の定期アラームを停止 |
 | Home Assistant | バックグラウンド測位を5分間隔（最短1分）、最小移動距離50mに変更。最大15分分をまとめて受け取るため位置の反映が遅れることがあります。ゾーンの出入り、高精度モード、単発測位は対象外 |
 | Govee Home | Wi-Fi未接続中のBLE探索を停止し、再接続で復帰 |

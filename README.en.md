@@ -4,7 +4,7 @@ Installation requires an `arm64-v8a` device running Android 15 (API 35) or later
 
 [日本語](README.md) · [English](README.en.md)
 
-A Vector / Xposed module that reduces unnecessary battery and memory use in selected apps. App Battery Tools v0.9.22 supports Android 15 through 17 (targetSdk 37) with libxposed API 102.
+A Vector / Xposed module that reduces unnecessary battery and memory use in selected apps. App Battery Tools v0.9.23 supports Android 15 through 17 (targetSdk 37) with libxposed API 102.
 
 You can install or update the stable release through [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) or [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest).
 
@@ -21,7 +21,7 @@ Hook initialization that needs settings or cached discovery results waits for th
 | App or component | Independently switchable behavior |
 | --- | --- |
 | Samsung display adjustment | Let a dedicated waiting thread become idle after camera use, without relying on garbage collection |
-| Link to Windows | Share the beacon database, release late clients after failed handoffs, free client and server resources after disconnect, clean up unused candidates, block diagnostic jobs, cache Two Phone mode status and Samsung MDX feature checks, and limit full storage scans |
+| Link to Windows | Share the beacon database, release late clients after failed handoffs, free Nano threads and UDP sockets left open after disconnect, clean up unused candidates, block diagnostic jobs, cache Two Phone mode status and Samsung MDX feature checks, and limit full storage scans |
 | Keikyu App | Stop the two marketing SDK alarms that check permission changes and reschedule alarms |
 | Home Assistant | Request background updates every 5 minutes, at least 1 minute and 50 m apart. Batching may delay updates by up to 15 minutes. Zone events, high accuracy mode and one-time requests keep their settings. |
 | Govee Home | Stop BLE discovery while disconnected from Wi-Fi and resume it on reconnection |
