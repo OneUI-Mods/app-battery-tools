@@ -8,8 +8,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class JobFilterPolicyTest {
+    private val systemJob = "androidx.work.impl.background.systemjob.SystemJobService"
+
     private fun rules(name: String) =
-        checkNotNull(FrameworkBatteryPolicy.resolve(checkNotNull(Targets.find(name))) { true }.jobs)
+        if (name == Targets.WINDOWS) ExtraHooks.windowsTelemetryJobs()
+        else
+            checkNotNull(
+                FrameworkBatteryPolicy.resolve(checkNotNull(Targets.find(name))) { true }.jobs,
+            )
 
     @Test
     fun exactServiceNamesAndReportNamespacesAreScopedToTheRightApps() {
@@ -19,6 +25,10 @@ class JobFilterPolicyTest {
         val names = meta + setOf(measurement, analytics)
         val extra =
             mapOf(
+                Targets.LINE to emptySet(),
+                Targets.WINDOWS to emptySet(),
+                Targets.YOUTUBE to emptySet(),
+                Targets.YOUTUBE_MORPHE to emptySet(),
                 Targets.THREADS to meta,
                 Targets.INSTAGRAM to meta,
                 Targets.SHEALTH to emptySet(),
@@ -29,6 +39,7 @@ class JobFilterPolicyTest {
             )
         for ((app, expected) in extra) {
             val rules = rules(app)
+            assertEquals(expected + "JobInfoSchedulerService", rules.blockedServices)
             assertEquals(Block, rules.classify("app.JobInfoSchedulerService"))
             assertEquals(Allow, rules.classify("app.OtherJobInfoSchedulerService"))
             for (name in names) assertEquals(
@@ -45,6 +56,156 @@ class JobFilterPolicyTest {
             assertEquals(Allow, rules.classify("host.XPushNotificationService"))
             assertEquals(Allow, rules.classify("other.SystemJobService"))
         }
+    }
+
+    @Test
+    fun exactTraceTagsOverrideAllowAndDeferWithoutWeakeningServiceBlocks() {
+        val defer = Defer(systemJob, 1000L)
+        val policy =
+            JobFilterPolicy.Rules(
+                blockedServices = setOf("Upload"),
+                blockReports = true,
+                defer = defer,
+                blockedTraceTags = setOf("LogWorker"),
+            )
+        assertEquals(Block, policy.classify("app.Upload", "KeepWorker"))
+        assertEquals(Block, policy.classify("app.bgreports.Report", "KeepWorker"))
+        assertEquals(Block, policy.classify("app.Other", "LogWorker"))
+        assertEquals(Block, policy.classify(systemJob, "LogWorker"))
+        for (tag in listOf(null, "", "logworker", "app.LogWorker", "LogWorker2", " LogWorker")) {
+            assertEquals(defer, policy.classify(systemJob, tag))
+            assertEquals(Allow, policy.classify("app.Other", tag))
+        }
+        for (name in listOf(Targets.THREADS, Targets.CHATGPT, Targets.SPEEDTEST)) {
+            assertTrue(rules(name).blockedTraceTags.isEmpty())
+            assertEquals(Allow, rules(name).classify(systemJob, "ScribesWorker"))
+        }
+    }
+
+    // 停止対象は一覧全体を照合する。対象外には機能を表すテスト用のタグも含める。
+    private fun checkTags(app: String, blocked: Set<String>, vararg kept: String) {
+        val rules = rules(app)
+        assertEquals(app, blocked, rules.blockedTraceTags)
+        for (tag in blocked) assertEquals("$app/$tag", Block, rules.classify(systemJob, tag))
+        val fallback =
+            if (app == Targets.TWITTER) Defer(systemJob, 1_800_000L, backgroundOnly = true)
+            else Allow
+        assertEquals(app, fallback, rules.classify(systemJob))
+        for (tag in kept) assertEquals("$app/$tag", fallback, rules.classify(systemJob, tag))
+    }
+
+    @Test
+    fun socialAppsKeepMessagesPushAndRegularFeedWork() {
+        checkTags(
+            Targets.INSTAGRAM,
+            setOf(
+                "ClipsTabBackgroundPrefetchWorker",
+                "EmergencyPushPeriodicFetchWorker",
+                "IGFamilyAppLastUsedStatesLogWorker",
+                "OnDeviceDerivedAppHistoryWorker",
+                "SimCarrierInfoLogWorker",
+            ),
+            "KeyAttestationWorker",
+            "DirectMessageNotificationWorker",
+            "FeedFetchWorker",
+        )
+        checkTags(
+            Targets.TWITTER,
+            setOf("ScribesWorker", "InstalledAppsWorker", "AnalyticsCleanupWorker"),
+            "PushCheckinWorker",
+            "DatabaseCleanupWorker",
+            "DirectMessageSyncWorker",
+        )
+        checkTags(
+            Targets.REDDIT,
+            setOf(
+                "EventBackgroundSenderWorker",
+                "ExperimentsSyncWorker",
+                "AppMetricsWorker",
+                "SystemEnablementMetricsWorker",
+                "CommentsAnalyticsCleanupWorker",
+                "PublishCubesRecommendationsWorker",
+            ),
+            "ChatSyncWorker",
+            "PushNotificationWorker",
+            "FeedSyncWorker",
+        )
+    }
+
+    @Test
+    fun healthKeepsDataSyncAndSensorWork() {
+        checkTags(
+            Targets.SHEALTH,
+            setOf(
+                "SyncTelemetryWorker",
+                "SyncLoggingWorker",
+                "StepDaySummaryRemoteLogWorker",
+                "LoggingFileDeleteWorker",
+                "WaterAiSuggestionWorker",
+                "HomeReportWorker",
+                "FoodBadgeWorker",
+                "WaterBadgeWorker",
+            ),
+            "DataSyncFromHspWorkManager",
+            "DataSyncToHspWorkManager",
+            "ExerciseRestingHeartRateWorker",
+            "SnoreRecordingSettingWorker",
+            "StepSensorWorker",
+        )
+    }
+
+    @Test
+    fun lineKeepsCallsChatBackupsAndMaintenance() {
+        checkTags(
+            Targets.LINE,
+            setOf(
+                "DailyAccessibilityConfigUtsLoggerWorker",
+                "DeviceStorageLogWorker",
+                "EncryptedDatabaseErrorLogSender",
+                "GeminiNanoUtsLogWorker",
+                "LegyStatisticsFlushWorker",
+                "OperationProcessingStatisticsUtsEventSenderWorker",
+                "PremiumCommonDataStorePerfFlushWorker",
+                "FreeTrialRegularSyncWorker",
+                "LFLSuggestionRegularSyncWorker",
+            ),
+            "IncomingCallWorker",
+            "MessageNotificationWorker",
+            "ChatBackupWorker",
+            "E2EEKeyVerificationWorker",
+            "GroupRepairWorker",
+            "ProfileRepairWorker",
+            "TalkSearchIndexUpdateWorker",
+        )
+    }
+
+    @Test
+    fun bothYoutubeVariantsKeepNotificationsOfflineVideosAndSync() {
+        for (app in listOf(Targets.YOUTUBE, Targets.YOUTUBE_MORPHE)) {
+            checkTags(
+                app,
+                setOf(
+                    "des_dispatch_all_task",
+                    "mdx_background_scanner",
+                    "OnDeviceSuggestIndexFetcher",
+                ),
+                "NotificationRegistrationWorker",
+                "OfflineVideoDownloadWorker",
+                "SettingsSyncWorker",
+            )
+        }
+    }
+
+    @Test
+    fun windowsKeepsConnectionsRegistrationAndSync() {
+        checkTags(
+            Targets.WINDOWS,
+            setOf("TelemetryCensusWorker", "EventAggregatorWorker", "BeaconWorker"),
+            "ConnectionWorker",
+            "RegistrationWorker",
+            "DeviceInfoSyncWorker",
+            "NotificationSyncWorker",
+        )
     }
 
     private val history = JobFilterPolicy.History()
@@ -84,7 +245,7 @@ class JobFilterPolicyTest {
 
     @Test
     fun twitterAllowsInteractiveForegroundAndThrottlesOnlyRepeatedWork() {
-        val job = Key(null, "androidx.work.impl.background.systemjob.SystemJobService", 1)
+        val job = Key(null, systemJob, 1)
         val rule = rules(Targets.TWITTER).classify(job.service) as Defer
         assertEquals(1_800_000L, rule.minIntervalMs)
         submit(0, rule, job, screen = false)

@@ -16,9 +16,41 @@ internal object FrameworkBatteryPolicy {
     private val transport = setOf("JobInfoSchedulerService")
     private val meta = transport + setOf("DumperUploadService", "IsManagedAppCacheJobService")
     private val analytics = transport + setOf("AppMeasurementJobService", "AnalyticsJobService")
+    private val youtube =
+        Profile(
+            jobs =
+                JobFilterPolicy.Rules(
+                    transport,
+                    blockedTraceTags =
+                        setOf(
+                            "des_dispatch_all_task",
+                            "mdx_background_scanner",
+                            "OnDeviceSuggestIndexFetcher",
+                        ),
+                ),
+        )
 
     private val profiles =
         mapOf(
+            Targets.LINE to
+                Profile(
+                    jobs =
+                        JobFilterPolicy.Rules(
+                            transport,
+                            blockedTraceTags =
+                                setOf(
+                                    "DailyAccessibilityConfigUtsLoggerWorker",
+                                    "DeviceStorageLogWorker",
+                                    "EncryptedDatabaseErrorLogSender",
+                                    "GeminiNanoUtsLogWorker",
+                                    "LegyStatisticsFlushWorker",
+                                    "OperationProcessingStatisticsUtsEventSenderWorker",
+                                    "PremiumCommonDataStorePerfFlushWorker",
+                                    "FreeTrialRegularSyncWorker",
+                                    "LFLSuggestionRegularSyncWorker",
+                                ),
+                        ),
+                ),
             Targets.OTORA to Profile(mediaCache = true),
             Targets.MICROG to Profile(alarms = AlarmThrottlePolicy.Group.MICROG),
             Targets.THREADS to
@@ -29,10 +61,34 @@ internal object FrameworkBatteryPolicy {
                     JobFilterPolicy.Rules(
                         meta,
                         defer = JobFilterPolicy.Defer("IgBgFetchSchedulerService", 7_200_000L),
+                        blockedTraceTags =
+                            setOf(
+                                "ClipsTabBackgroundPrefetchWorker",
+                                "EmergencyPushPeriodicFetchWorker",
+                                "IGFamilyAppLastUsedStatesLogWorker",
+                                "OnDeviceDerivedAppHistoryWorker",
+                                "SimCarrierInfoLogWorker",
+                            ),
                     ),
                 ),
             Targets.SHEALTH to
-                Profile(AlarmThrottlePolicy.Group.HEALTH, JobFilterPolicy.Rules(transport)),
+                Profile(
+                    AlarmThrottlePolicy.Group.HEALTH,
+                    JobFilterPolicy.Rules(
+                        transport,
+                        blockedTraceTags =
+                            setOf(
+                                "SyncTelemetryWorker",
+                                "SyncLoggingWorker",
+                                "StepDaySummaryRemoteLogWorker",
+                                "LoggingFileDeleteWorker",
+                                "WaterAiSuggestionWorker",
+                                "HomeReportWorker",
+                                "FoodBadgeWorker",
+                                "WaterBadgeWorker",
+                            ),
+                    ),
+                ),
             Targets.CHATGPT to
                 Profile(
                     AlarmThrottlePolicy.Group.TRANSPORT,
@@ -45,7 +101,21 @@ internal object FrameworkBatteryPolicy {
                     JobFilterPolicy.Rules(analytics, blockReports = true),
                 ),
             Targets.REDDIT to
-                Profile(AlarmThrottlePolicy.Group.BACKGROUND, JobFilterPolicy.Rules(analytics)),
+                Profile(
+                    AlarmThrottlePolicy.Group.BACKGROUND,
+                    JobFilterPolicy.Rules(
+                        analytics,
+                        blockedTraceTags =
+                            setOf(
+                                "EventBackgroundSenderWorker",
+                                "ExperimentsSyncWorker",
+                                "AppMetricsWorker",
+                                "SystemEnablementMetricsWorker",
+                                "CommentsAnalyticsCleanupWorker",
+                                "PublishCubesRecommendationsWorker",
+                            ),
+                    ),
+                ),
             Targets.TWITTER to
                 Profile(
                     AlarmThrottlePolicy.Group.BACKGROUND,
@@ -57,8 +127,16 @@ internal object FrameworkBatteryPolicy {
                                 1_800_000L,
                                 backgroundOnly = true,
                             ),
+                        blockedTraceTags =
+                            setOf(
+                                "ScribesWorker",
+                                "InstalledAppsWorker",
+                                "AnalyticsCleanupWorker",
+                            ),
                     ),
                 ),
+            Targets.YOUTUBE_MORPHE to youtube,
+            Targets.YOUTUBE to youtube,
         )
 
     fun resolve(target: Targets.Target, enabled: (String) -> Boolean): Profile {

@@ -17,10 +17,13 @@ internal object JobFilterPolicy {
         val blockedServices: Set<String>,
         val blockReports: Boolean = false,
         val defer: Defer? = null,
+        val blockedTraceTags: Set<String> = emptySet(),
     ) {
-        fun classify(service: String): Decision {
+        fun classify(service: String, traceTag: String? = null): Decision {
             val name = service.substringAfterLast('.')
             if (name in blockedServices || (blockReports && ".bgreports." in service)) return Block
+            // 同じサービス内でも、指定したワーカーは再予約の間隔制限より優先して停止する。
+            if (traceTag != null && traceTag in blockedTraceTags) return Block
             if (defer != null && (defer.service == service || defer.service == name)) return defer
             return Allow
         }

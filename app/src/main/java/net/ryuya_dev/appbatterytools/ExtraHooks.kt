@@ -13,6 +13,15 @@ internal class ExtraHooks(
     private val context: Application,
     private val report: (String, Throwable?, Int?) -> Unit,
 ) {
+    companion object {
+        fun windowsTelemetryJobs() =
+            JobFilterPolicy.Rules(
+                blockedServices = setOf("JobInfoSchedulerService"),
+                blockedTraceTags =
+                    setOf("TelemetryCensusWorker", "EventAggregatorWorker", "BeaconWorker"),
+            )
+    }
+
     private val actions = AtomicInteger()
 
     private fun method(config: Bundle, key: String): Method =
@@ -37,7 +46,7 @@ internal class ExtraHooks(
 
     fun install(config: Bundle) {
         val target = checkNotNull(Targets.find(context.packageName))
-        if (target.options.none { config.getBoolean(it.key) }) {
+        if (!target.hasEnabledOption(config::getBoolean)) {
             report("disabled", null, null)
             return
         }
@@ -63,6 +72,17 @@ internal class ExtraHooks(
                                 .install()
                         } else null
                     if (config.getBoolean("windows_connections")) windowsClients(config, nano)
+                    if (config.getBoolean("windows_telemetry_jobs")) {
+                        BackgroundJobFilterHooks(
+                                module,
+                                context,
+                                windowsTelemetryJobs(),
+                                interactive = { true },
+                                startedActivities = { 0 },
+                                changed = ::changed,
+                            )
+                            .install()
+                    }
                 }
                 Targets.GOVEE,
                 Targets.SESAME -> {

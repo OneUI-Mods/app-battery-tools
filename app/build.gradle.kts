@@ -26,8 +26,8 @@ android {
         applicationId = "net.ryuya_dev.appbatterytools"
         minSdk = 35
         targetSdk = 37
-        versionCode = 58
-        versionName = "0.9.19"
+        versionCode = 59
+        versionName = "0.9.20"
         ndk {
             // 実機 Galaxy (64bit arm64-v8a) 専用のため libdexkit.so 等の不要 ABI を確実に除外
             abiFilters += "arm64-v8a"

@@ -86,10 +86,23 @@ class BackgroundGraphicsTrimPolicyTest {
             )) {
             assertTrue(checkNotNull(Targets.find(name)).backgroundGraphicsOption == null)
         }
-        assertTrue(
-            Targets.all
-                .filter { it.rule == BackgroundGraphicsTrimPolicy.RULE }
-                .all { it.backgroundGraphicsOption != null },
+        val graphicsOnly = Targets.all.filter { it.rule == BackgroundGraphicsTrimPolicy.RULE }
+        assertEquals(
+            setOf(
+                Targets.GOOGLE_APP,
+                Targets.SMARTCAPTURE,
+                Targets.SETTINGS,
+                Targets.MACRODROID,
+                Targets.SAMSUNG_EMAIL,
+            ),
+            graphicsOnly.map { it.packageName }.toSet(),
         )
+        for (target in graphicsOnly) {
+            assertEquals(target.options.single(), target.backgroundGraphicsOption)
+            assertEquals(
+                mapOf("contract" to BackgroundGraphicsTrimPolicy.CONTRACT),
+                ExtraDiscovery.explore(target.packageName, "missing.apk"),
+            )
+        }
     }
 }

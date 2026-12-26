@@ -22,6 +22,8 @@ object Targets {
         val isFrameworkOnly: Boolean
             get() = rule == BackgroundGraphicsTrimPolicy.RULE || rule == FrameworkBatteryPolicy.RULE
 
+        fun hasEnabledOption(enabled: (String) -> Boolean) = options.any { enabled(it.key) }
+
         /** 専用の設定を持つ対象だけがバックグラウンド GPU 解放を利用する。 */
         val backgroundGraphicsOption: Option? = options.singleOrNull {
             it.key.endsWith("_bg_gpu_trim")
@@ -114,11 +116,12 @@ object Targets {
                 "Link to Windows",
                 "e843ee3da1195d6afb89caa3ce7427b08fc01fd878a24fa56e962c35c71d5e70",
                 "windows-owned-resources-v2",
-                R.string.windows_detail,
+                R.string.windows_telemetry_jobs_detail,
                 listOf(
                     Option("windows_database", R.string.windows_database),
                     Option("windows_connections", R.string.windows_connections),
                     Option("windows_nano_lifecycle", R.string.windows_nano_lifecycle),
+                    Option("windows_telemetry_jobs", R.string.windows_telemetry_jobs),
                 ),
             ),
             Target(
@@ -218,13 +221,12 @@ object Targets {
                     Option("island_gpu_trim", R.string.island_gpu_trim),
                 ),
             ),
-            Target(
+            frameworkTarget(
                 LINE,
                 "LINE",
-                "",
-                BackgroundGraphicsTrimPolicy.RULE,
-                R.string.bg_gpu_trim_detail,
-                listOf(Option("line_bg_gpu_trim", R.string.bg_gpu_trim)),
+                R.string.line_telemetry_jobs_detail,
+                Option("line_telemetry_jobs", R.string.line_telemetry_jobs),
+                graphicsKey = "line_bg_gpu_trim",
             ),
             frameworkTarget(
                 OTORA,
@@ -287,21 +289,19 @@ object Targets {
                 Option("twitter_bg_work", R.string.twitter_bg_work),
                 "twitter_bg_gpu_trim",
             ),
-            Target(
+            frameworkTarget(
                 YOUTUBE_MORPHE,
                 "YouTube (Morphe)",
-                "",
-                BackgroundGraphicsTrimPolicy.RULE,
-                R.string.bg_gpu_trim_detail,
-                listOf(Option("youtube_morphe_bg_gpu_trim", R.string.bg_gpu_trim)),
+                R.string.youtube_morphe_bg_jobs_detail,
+                Option("youtube_morphe_bg_jobs", R.string.youtube_morphe_bg_jobs),
+                graphicsKey = "youtube_morphe_bg_gpu_trim",
             ),
-            Target(
+            frameworkTarget(
                 YOUTUBE,
                 "YouTube",
-                "",
-                BackgroundGraphicsTrimPolicy.RULE,
-                R.string.bg_gpu_trim_detail,
-                listOf(Option("youtube_bg_gpu_trim", R.string.bg_gpu_trim)),
+                R.string.youtube_bg_jobs_detail,
+                Option("youtube_bg_jobs", R.string.youtube_bg_jobs),
+                graphicsKey = "youtube_bg_gpu_trim",
             ),
             Target(
                 GOOGLE_APP,

@@ -404,9 +404,8 @@ class HookEntry : XposedModule() {
                     Targets.GALAXY_STORE -> config.getBoolean(Targets.STORE_BANNER)
                     Targets.DIGIPOLICE -> config.getBoolean("digipolice")
                     else ->
-                        Targets.find(context.packageName)?.options?.any {
-                            config.getBoolean(it.key)
-                        } == true
+                        Targets.find(context.packageName)?.hasEnabledOption(config::getBoolean) ==
+                            true
                 }
         // Galaxy Store は無効化時も旧世代から引き継いだ状態を復元する。
         val restoreStore = context.packageName == Targets.GALAXY_STORE && storeState != null

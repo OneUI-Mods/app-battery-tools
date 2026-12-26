@@ -7,7 +7,7 @@ import org.junit.Test
 
 class CleanupTargetsTest {
     @Test
-    fun targetsAgreeWithManifestScopeAndSettings() {
+    fun scopeMatchesManifestAndTargetsAndExcludesPairipAndLspatch() {
         val scope = File("src/main/resources/META-INF/xposed/scope.list").readLines()
         val packages =
             DocumentBuilderFactory.newInstance()
@@ -18,19 +18,19 @@ class CleanupTargetsTest {
             (0 until packages.length).map {
                 packages.item(it).attributes.getNamedItem("android:name").nodeValue
             }
+        assertEquals(35, scope.size)
         assertEquals(Targets.all.map { it.packageName }.sorted(), scope.sorted())
         assertEquals(scope.sorted(), queries.sorted())
         // Vector の注入直後にクラッシュするため、設定の ON/OFF にかかわらず対象外とする。
         for (name in listOf("org.kustom.widget", "dev.raincord.app")) {
             assertFalse(name, name in scope)
+            assertFalse(name, name in queries)
             assertNull(name, Targets.find(name))
         }
-        val windows = checkNotNull(Targets.find(Targets.WINDOWS))
-        assertEquals("windows-owned-resources-v2", windows.rule)
-        assertEquals(
-            listOf("windows_database", "windows_connections", "windows_nano_lifecycle"),
-            windows.options.map { it.key },
-        )
+    }
+
+    @Test
+    fun cleanupTargetsKeepTheirDedicatedSettings() {
         assertEquals(
             "keikyu_marketing_alarms",
             Targets.find(Targets.KEIKYU)?.options?.single()?.key,
@@ -41,6 +41,26 @@ class CleanupTargetsTest {
         )
         for (name in listOf(Targets.WINDOWS, Targets.KEIKYU, Targets.HOME_ASSISTANT)) {
             assertNull(Targets.find(name)?.backgroundGraphicsOption)
+        }
+    }
+
+    @Test
+    fun windowsKeepsDexKitAndIsDisabledOnlyWithAllFourOptionsOff() {
+        val windows = checkNotNull(Targets.find(Targets.WINDOWS))
+        assertEquals("windows-owned-resources-v2", windows.rule)
+        assertFalse(windows.isFrameworkOnly)
+        val keys =
+            listOf(
+                "windows_database",
+                "windows_connections",
+                "windows_nano_lifecycle",
+                "windows_telemetry_jobs",
+            )
+        assertEquals(keys, windows.options.map { it.key })
+        assertTrue(Targets.optionKeys.containsAll(keys))
+        for (mask in 0 until (1 shl keys.size)) {
+            val enabled = keys.filterIndexed { index, _ -> mask and (1 shl index) != 0 }
+            assertEquals(enabled.isNotEmpty(), windows.hasEnabledOption(enabled::contains))
         }
     }
 

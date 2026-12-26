@@ -4,7 +4,7 @@ Installation requires an `arm64-v8a` device running Android 15 (API 35) or later
 
 [日本語](README.md) · [English](README.en.md)
 
-A Vector / Xposed module that reduces unnecessary battery and memory use in selected apps. App Battery Tools v0.9.19 supports Android 15 through 17 (targetSdk 37) with libxposed API 102.
+A Vector / Xposed module that reduces unnecessary battery and memory use in selected apps. App Battery Tools v0.9.20 supports Android 15 through 17 (targetSdk 37) with libxposed API 102.
 
 You can install or update the stable release through [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) or [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest).
 
@@ -21,7 +21,7 @@ Hook initialization that needs settings or cached discovery results waits for th
 | App or component | Independently switchable behavior |
 | --- | --- |
 | Samsung display adjustment | Let a dedicated waiting thread become idle after camera use, without relying on garbage collection |
-| Link to Windows | Share the beacon database, release clients arriving after a failed handoff, and clean up disconnected sessions and unused connection candidates |
+| Link to Windows | Share the beacon database, release clients arriving after a failed handoff, clean up disconnected sessions and unused connection candidates, and block diagnostic reporting jobs |
 | Keikyu App | Stop the two marketing SDK alarms that check permission changes and reschedule alarms |
 | Home Assistant | Request background updates every 5 minutes, at least 1 minute and 50 m apart. Batching may delay updates by up to 15 minutes. Zone events, high accuracy mode and one-time requests keep their settings. |
 | Govee Home | Stop BLE discovery while disconnected from Wi-Fi and resume it on reconnection |
@@ -38,13 +38,16 @@ Hook initialization that needs settings or cached discovery results waits for th
 | LANDrop | Release its discovery lock after confirming that the owning Flutter engine has stopped |
 | Continuity Service | Continue the remaining BLE stop requests even if some stop requests throw exceptions |
 | Digi Police | Suppress unnecessary positioning-service starts while area notifications are off, and release the service's receivers on shutdown |
+| LINE | Block log uploads, usage reports and periodic updates for free trials and suggestions. Call and message alarms, chat backups, search indexing and encryption key checks are unaffected |
 | Otora Monitor | Reuse the media session list for up to 60 seconds with the screen off, 15 seconds when idle or 2 seconds during playback. Session changes invalidate the cache immediately |
 | MicroG (Morphe) | Schedule heartbeats at least 15 minutes ahead and retries at least 5 minutes ahead. Suppress screen-off wakeups. Reconnection and notifications may be delayed |
-| Threads and Instagram | Delay diagnostic uploads by at least 6 hours and block reporting jobs. On Instagram, limit repeat reservations for the same background fetch job to once every 2 hours |
-| Samsung Health | Prevent selected reports and sync alarms from waking the device and defer them for at least 4 hours with the screen off. Block reporting jobs. Step sensors and manual sync are outside the filter |
+| Threads and Instagram | Delay diagnostic uploads by at least 6 hours and block reporting jobs. On Instagram, also block Reels prefetching and selected periodic push checks, and limit rescheduling of the same background fetch to once every 2 hours |
+| Samsung Health | Prevent selected report and sync alarms from waking the device and defer them for at least 4 hours with the screen off. Block log processing, hydration suggestions, home reports and food and water badge updates. Step counting and health data sync jobs remain enabled |
 | ChatGPT | Suppress new location requests with all activities stopped and limit reporting. Remote session services stay running |
 | Speedtest | Cancel scheduled background reports and analytics jobs, prevent new reservations, and delay related alarms by at least 6 hours |
-| Reddit and X (Twitter) | Reduce background alarm wakeups and block reporting jobs. X also limits repeat reservations for the same job to once every 30 minutes when hidden or with the screen off |
+| Reddit | Reduce background alarm wakeups and block analytics, experiment sync and selected recommendation updates |
+| X (Twitter) | Reduce background wakeups and block usage reports, installed app checks and analytics cleanup. Limit rescheduling of the same job to once every 30 minutes when hidden or with the screen off |
+| YouTube and YouTube (Morphe) | Block diagnostic uploads, background scans for playback devices and search suggestion downloads. Notification registration, offline videos and settings sync are unaffected |
 | Background GPU & native heap trim (LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Settings, MacroDroid, Samsung Email) | Free unreleased GPU textures, glyph caches, hidden rendering contexts, and free Scudo native heap 1.5 seconds after all windows leave the screen (Google also handles hidden overlay windows) |
 
 To avoid conflicting with Govee's startup protection, preparation begins only after the app finishes startup. Discovery already started before that point is affected from its next registration.
@@ -57,7 +60,9 @@ The Weathernews correction takes effect on sensor-setting changes after hooks lo
 
 Background GPU and native heap trimming runs only when all windows of the target app are hidden. Background audio, Picture-in-Picture, notifications, and app state remain untouched. The 1.5-second delay allows cleanup to complete before Samsung's background freezer suspends the process.
 
-The nine apps from Otora Monitor through X use Android framework APIs and skip app code analysis. Where available, GPU trimming has a separate switch. Blocking jobs also cancels matching pending jobs. Turning the switch off cannot restore canceled jobs. If updates or sync are delayed, disable the affected option and restart the app.
+The 12 apps from LINE through YouTube (Morphe) use Android framework APIs and skip app code analysis. Where available, GPU trimming has a separate switch.
+
+When job blocking is enabled, the module also cancels matching pending jobs, including WorkManager jobs, when the app starts. Turning the switch off cannot restore canceled jobs. If updates or sync are delayed, disable the affected option and restart the app.
 
 **Upgrading from v0.9.18** — We removed KWGT and Raincord to prevent startup crashes. If either app is still selected in Vector, uncheck it in the App Battery Tools scope.
 
@@ -83,7 +88,7 @@ The module prevents its positioning service from running when **Receive area not
 2. Open **Status** in App Battery Tools and confirm that discovery has completed.
 3. Restart the target apps. An OS restart is not required.
 
-The **Apps** tab contains a master switch and app-specific switches. Link to Windows database sharing, failed handoff cleanup and disconnected session cleanup, Simeji ANR polling and memory trim, and Dynamic Island options can each be toggled independently. Changes take effect after restarting the affected app.
+The **Apps** tab contains a master switch and app-specific switches. You can toggle each of the four Link to Windows options independently, as well as Simeji ANR polling and memory trim and the Dynamic Island options. Changes take effect after restarting the affected app.
 
 ### Crash protection (CrashGuard)
 

@@ -16,9 +16,11 @@ internal class BackgroundJobFilterHooks(
 ) {
     private val history = JobFilterPolicy.History()
 
-    private fun classify(job: JobInfo): JobFilterPolicy.Decision =
-        if (job.service.packageName == app.packageName) rules.classify(job.service.className)
-        else JobFilterPolicy.Allow
+    private fun classify(job: JobInfo): JobFilterPolicy.Decision {
+        if (job.service.packageName != app.packageName) return JobFilterPolicy.Allow
+        val traceTag = runCatching { job.traceTag }.getOrNull()
+        return rules.classify(job.service.className, traceTag)
+    }
 
     fun install() {
         val scheduler = app.getSystemService(JobScheduler::class.java) ?: return
@@ -57,15 +59,36 @@ internal class BackgroundJobFilterHooks(
                 }
             }
         }
-        // 古い予約はブロック対象だけを取り消す。失敗してもほかの予約の判定を続ける。
-        val pending = runCatching { scheduler.allPendingJobs }.getOrNull() ?: return
-        for (job in pending) {
-            if (
-                classify(job) == JobFilterPolicy.Block &&
-                    runCatching { scheduler.cancel(job.id) }.isSuccess
-            ) {
-                changed()
-            }
+        // 新しい予約のフックを登録した後で、既存の予約を一度だけ確認する。
+        cancelBlockedPendingJobs(
+            allNamespaces = { scheduler.pendingJobsInAllNamespaces },
+            defaultJobs = { scheduler.allPendingJobs },
+            classify = ::classify,
+            cancel = { namespace, job ->
+                if (namespace.isEmpty()) scheduler.cancel(job.id)
+                else scheduler.forNamespace(namespace).cancel(job.id)
+            },
+            changed = changed,
+        )
+    }
+}
+
+/** ジョブ ID は名前空間ごとに独立している。取得に失敗した場合だけ既定の予約に絞る。 */
+internal inline fun <J> cancelBlockedPendingJobs(
+    allNamespaces: () -> Map<out String?, List<J>>,
+    defaultJobs: () -> List<J>,
+    classify: (J) -> JobFilterPolicy.Decision,
+    cancel: (String, J) -> Unit,
+    changed: () -> Unit,
+) {
+    val pending =
+        runCatching(allNamespaces).getOrNull()
+            ?: mapOf("" to (runCatching(defaultJobs).getOrNull() ?: return))
+    for ((namespace, jobs) in pending) {
+        for (job in jobs) {
+            if (classify(job) != JobFilterPolicy.Block) continue
+            // 既定の名前空間は null の場合もある。取り消しに失敗しても次の予約を処理する。
+            if (runCatching { cancel(namespace.orEmpty(), job) }.isSuccess) changed()
         }
     }
 }

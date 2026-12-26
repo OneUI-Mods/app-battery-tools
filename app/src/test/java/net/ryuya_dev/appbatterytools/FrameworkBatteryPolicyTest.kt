@@ -10,6 +10,7 @@ import org.junit.Test
 class FrameworkBatteryPolicyTest {
     private val expected =
         mapOf(
+            "jp.naver.line.android" to listOf("line_telemetry_jobs", "line_bg_gpu_trim"),
             "app.otora.monitor" to listOf("otora_media_session_cache"),
             "app.morphe.android.gms" to listOf("microg_mcs_heartbeat"),
             "com.instagram.barcelona" to
@@ -23,6 +24,9 @@ class FrameworkBatteryPolicyTest {
                 listOf("speedtest_bg_reports", "speedtest_bg_gpu_trim"),
             "com.reddit.frontpage" to listOf("reddit_background_guard", "reddit_bg_gpu_trim"),
             "com.twitter.android" to listOf("twitter_bg_work", "twitter_bg_gpu_trim"),
+            "app.morphe.android.youtube" to
+                listOf("youtube_morphe_bg_jobs", "youtube_morphe_bg_gpu_trim"),
+            "com.google.android.youtube" to listOf("youtube_bg_jobs", "youtube_bg_gpu_trim"),
         )
 
     @Test
@@ -55,14 +59,10 @@ class FrameworkBatteryPolicyTest {
                 ExtraDiscovery.explore(name, "missing.apk"),
             )
         }
-        assertEquals(
-            mapOf("contract" to BackgroundGraphicsTrimPolicy.CONTRACT),
-            ExtraDiscovery.explore(Targets.LINE, "missing.apk"),
-        )
     }
 
     @Test
-    fun settingsAreIndependentIncludingTheOldInstagramAndTwitterKeys() {
+    fun jobAndGraphicsSettingsRemainIndependentWithExistingKeys() {
         for ((name, keys) in expected) {
             val target = checkNotNull(Targets.find(name))
             val option = keys.first()
@@ -113,12 +113,15 @@ class FrameworkBatteryPolicyTest {
                     .filter { it.textContent.isNotBlank() }
                     .map { it.attributes.getNamedItem("name").nodeValue }
             assertEquals(names.distinct(), names)
+            fun checkLabel(name: String, id: Int) {
+                assertTrue("$locale/$name", name in names)
+                assertEquals(name, R.string::class.java.getField(name).getInt(null), id)
+            }
+            val windows = checkNotNull(Targets.find(Targets.WINDOWS))
+            checkLabel("windows_telemetry_jobs_detail", windows.detail)
+            for (option in windows.options) checkLabel(option.key, option.label)
             for ((pkg, keys) in expected) {
                 val target = checkNotNull(Targets.find(pkg))
-                fun checkLabel(name: String, id: Int) {
-                    assertTrue("$locale/$name", name in names)
-                    assertEquals(name, R.string::class.java.getField(name).getInt(null), id)
-                }
                 checkLabel(keys.first() + "_detail", target.detail)
                 for (option in target.options) {
                     checkLabel(
