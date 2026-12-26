@@ -47,7 +47,11 @@ internal class DiscoverySlot(
     }
 
     @Synchronized
-    fun prepare(key: String?, explore: () -> Map<String, String?>): GenerationStore.Result {
+    fun prepare(
+        key: String?,
+        constantContract: Boolean = false,
+        explore: () -> Map<String, String?>,
+    ): GenerationStore.Result {
         if (clearing || clearFailed) return snapshot()
         if (generation != key) {
             // 同じキーに戻った場合にも途中の旧処理を識別する。
@@ -57,6 +61,8 @@ internal class DiscoverySlot(
             pending = false
         }
         if (key == null || pending || result != null) return snapshot()
+        // 固定の契約は世代ごとにメモリへ直接保存し、他アプリの探索待ちやファイル操作を避ける。
+        if (constantContract) return GenerationStore.Result("ready", explore()).also { result = it }
         // attach 内からは確定済みのファイルだけを読み、探索と書き込みはワーカーに任せる。
         val cached = runCatching { store().readExisting(key) }.getOrNull()
         if (cached != null && !GenerationStore.isRetryable(cached)) {

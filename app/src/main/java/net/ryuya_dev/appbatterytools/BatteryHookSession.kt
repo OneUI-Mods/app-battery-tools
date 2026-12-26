@@ -98,16 +98,27 @@ internal class BatteryHookSession(private val framework: XposedInterface) {
         return true
     }
 
-    fun hook(target: Executable) = Target(target)
+    fun hook(
+        target: Executable,
+        exceptionMode: XposedInterface.ExceptionMode = XposedInterface.ExceptionMode.PROTECTIVE,
+    ) = Target(target, exceptionMode)
 
-    inner class Target(private val method: Executable) {
+    inner class Target(
+        private val method: Executable,
+        private val exceptionMode: XposedInterface.ExceptionMode,
+    ) {
+        /** 登録失敗時の巻き戻しと世代交代のどちらでも一度だけ解除する。 */
+        fun interceptUntilRetirement(callback: XposedInterface.Hooker) {
+            val handle = intercept(callback)
+            onRetire { handle.unhook() }
+        }
+
         fun intercept(callback: XposedInterface.Hooker): XposedInterface.HookHandle {
             val handle =
                 OnceHookHandle(
-                    framework
-                        .hook(method)
-                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                        .intercept { chain -> gate.invoke(chain) { callback.intercept(chain) } },
+                    framework.hook(method).setExceptionMode(exceptionMode).intercept { chain ->
+                        gate.invoke(chain) { callback.intercept(chain) }
+                    },
                 )
             synchronized(transactionLock) { activeTransaction?.addHook(handle) }
             recordHook(method)

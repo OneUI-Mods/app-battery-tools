@@ -42,6 +42,12 @@ internal class ExtraHooks(
             return
         }
         module.transaction {
+            if (target.rule == FrameworkBatteryPolicy.RULE) {
+                check(config.getString("contract") == FrameworkBatteryPolicy.CONTRACT)
+                FrameworkBatteryHooks(module, context, report, ::changed).install(target, config)
+                report("active", null, null)
+                return@transaction
+            }
             when (context.packageName) {
                 Targets.WINDOWS -> {
                     if (config.getBoolean("windows_database")) windowsDatabase(config)

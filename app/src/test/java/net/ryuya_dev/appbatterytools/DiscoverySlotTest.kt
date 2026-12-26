@@ -24,6 +24,21 @@ class DiscoverySlotTest {
     }
 
     @Test
+    fun fixedContractIsReadyAtAttachWithoutDiskOrWorker() {
+        val fixed = DiscoverySlot({ error("不要なワーカー") }, { error("不要なファイル操作") }) {}
+        val bindings = mapOf("contract" to FrameworkBatteryPolicy.CONTRACT)
+        assertEquals("not_installed_or_untrusted", fixed.prepare(null, true) { error("対象外") }.state)
+        assertEquals("ready", fixed.prepare("host", true) { bindings }.state)
+        assertEquals(bindings, fixed.snapshot().bindings)
+        assertEquals(bindings, fixed.prepare("host", true) { error("再探索") }.bindings)
+        assertEquals(0, fixed.searches.get())
+        assertEquals(
+            "new",
+            fixed.prepare("updated", true) { mapOf("apk" to "new") }.bindings["apk"],
+        )
+    }
+
+    @Test
     fun resetDuringSearchNeitherCommitsNorPublishesOldBindings() {
         slot.prepare("host") {
             slot.reset {

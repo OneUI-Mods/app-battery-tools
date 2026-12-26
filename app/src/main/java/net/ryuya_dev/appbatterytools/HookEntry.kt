@@ -393,12 +393,14 @@ class HookEntry : XposedModule() {
         }
         if (!armCrashGuard(context, config)) return
         try {
-            // 起動時のフックを除外し、ここから対象アプリのフックだけを記録する。
-            session.beginAutoDeopt(
-                context,
-                runCatching { moduleApplicationInfo }.getOrNull(),
-                BuildConfig.VERSION_CODE,
-            )
+            // 標準 API の組み合わせだけで動作する新規対象では呼び出し元の DEX 解析も開始しない。
+            if (Targets.find(context.packageName)?.rule != FrameworkBatteryPolicy.RULE) {
+                session.beginAutoDeopt(
+                    context,
+                    runCatching { moduleApplicationInfo }.getOrNull(),
+                    BuildConfig.VERSION_CODE,
+                )
+            }
             // 解析結果が現在インストールされている APK のものか確認する。
             check(config.getString("apk") == context.applicationInfo.sourceDir)
             fun reportHook(state: String, error: Throwable?, count: Int?) =

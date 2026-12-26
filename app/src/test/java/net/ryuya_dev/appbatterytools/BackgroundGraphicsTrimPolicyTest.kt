@@ -1,11 +1,44 @@
 package net.ryuya_dev.appbatterytools
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** バックグラウンドGPU解放ポリシーの単体テスト。 */
 class BackgroundGraphicsTrimPolicyTest {
+    private class Legacy {
+        fun handleAppVisibility(visible: Boolean) = Unit
+    }
+
+    private class Current {
+        fun handleAppVisibility(visible: Boolean, reason: Int) = Unit
+
+        fun dispatchAppVisibility(visible: Boolean, reason: Int) = Unit
+    }
+
+    private class Fallback {
+        fun handleAppVisibility(reason: Int) = Unit
+
+        fun dispatchAppVisibility(visible: Boolean, reason: Int) = Unit
+    }
+
+    @Test
+    fun visibilityUsesOnlyKnownSignaturesAndPrefersTheHandler() {
+        assertEquals(
+            1,
+            BackgroundGraphicsTrimPolicy.visibilityMethod(Legacy::class.java)?.parameterCount,
+        )
+        val current = BackgroundGraphicsTrimPolicy.visibilityMethod(Current::class.java)
+        assertEquals(2, current?.parameterCount)
+        assertEquals("handleAppVisibility", current?.name)
+        assertEquals(
+            "dispatchAppVisibility",
+            BackgroundGraphicsTrimPolicy.visibilityMethod(Fallback::class.java)?.name,
+        )
+        assertTrue(BackgroundGraphicsTrimPolicy.visibilityMethod(Any::class.java) == null)
+    }
+
     @Test
     fun trimsOnlyWhenNoActivityOrWindowIsVisible() {
         assertTrue(

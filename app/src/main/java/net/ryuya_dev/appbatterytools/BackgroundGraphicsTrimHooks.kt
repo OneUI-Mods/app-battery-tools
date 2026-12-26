@@ -24,6 +24,23 @@ internal object BackgroundGraphicsTrimPolicy {
     const val IDLE_DELAY_MS: Long = 1_500L
     const val INITIAL_DELAY_MS: Long = 1_500L
 
+    /** Android 17 で追加された整数引数を許容し、表示フラグが先頭にある形式だけを使う。 */
+    fun visibilityMethod(type: Class<*>): Method? {
+        val methods = type.declaredMethods
+        for (name in listOf("handleAppVisibility", "dispatchAppVisibility")) {
+            val match = methods.singleOrNull { method ->
+                val parameters = method.parameterTypes
+                method.name == name &&
+                    method.returnType == Void.TYPE &&
+                    parameters.firstOrNull() == Boolean::class.javaPrimitiveType &&
+                    (parameters.size == 1 ||
+                        (parameters.size == 2 && parameters[1] == Int::class.javaPrimitiveType))
+            }
+            if (match != null) return match
+        }
+        return null
+    }
+
     /** 表示中Activityも可視ウィンドウも無い場合のみトリム対象とする。 */
     fun shouldTrim(startedActivities: Int, hasVisibleWindow: Boolean?): Boolean =
         startedActivities <= 0 && hasVisibleWindow == false
@@ -188,7 +205,8 @@ internal class BackgroundGraphicsTrimHooks(
 
         module.onRetire {
             retired = true
-            main.removeCallbacks(trimTask)
+            // 専用ハンドラに残る初回確認と、ウィンドウの非表示確認も解除する。
+            main.removeCallbacksAndMessages(null)
             handles.asReversed().forEach { runCatching { it.unhook() } }
             handles.clear()
             runCatching { app.unregisterActivityLifecycleCallbacks(callbacks) }
@@ -217,18 +235,8 @@ internal class BackgroundGraphicsTrimHooks(
     private fun installWindowVisibilityHooks() {
         runCatching {
             val viewRootClass = Class.forName("android.view.ViewRootImpl")
-            val visibilityMethod = runCatching {
-                viewRootClass.getDeclaredMethod(
-                    "handleAppVisibility",
-                    Boolean::class.javaPrimitiveType,
-                )
-            }
-                .getOrElse {
-                    viewRootClass.getDeclaredMethod(
-                        "dispatchAppVisibility",
-                        Boolean::class.javaPrimitiveType,
-                    )
-                }
+            val visibilityMethod =
+                BackgroundGraphicsTrimPolicy.visibilityMethod(viewRootClass) ?: return@runCatching
             handles +=
                 module.hook(visibilityMethod).intercept { chain ->
                     val result = chain.proceed()

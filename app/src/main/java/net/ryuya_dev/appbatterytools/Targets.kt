@@ -19,6 +19,9 @@ object Targets {
         val detail: Int,
         val options: List<Option>,
     ) {
+        val isFrameworkOnly: Boolean
+            get() = rule == BackgroundGraphicsTrimPolicy.RULE || rule == FrameworkBatteryPolicy.RULE
+
         /** 専用の設定を持つ対象だけがバックグラウンド GPU 解放を利用する。 */
         val backgroundGraphicsOption: Option? = options.singleOrNull {
             it.key.endsWith("_bg_gpu_trim")
@@ -42,7 +45,16 @@ object Targets {
     const val WALLPAPER = "jp.kamesan.android.multiple_picture_wallpaper_2"
     const val ISLAND = "com.pryshedko.mtisland"
     const val LINE = "jp.naver.line.android"
+    const val OTORA = "app.otora.monitor"
+    const val MICROG = "app.morphe.android.gms"
+    const val THREADS = "com.instagram.barcelona"
     const val INSTAGRAM = "com.instagram.android"
+    const val SHEALTH = "com.sec.android.app.shealth"
+    const val KWGT = "org.kustom.widget"
+    const val CHATGPT = "com.openai.chatgpt"
+    const val RAINCORD = "dev.raincord.app"
+    const val SPEEDTEST = "org.zwanoo.android.speedtest"
+    const val REDDIT = "com.reddit.frontpage"
     const val TWITTER = "com.twitter.android"
     const val YOUTUBE_MORPHE = "app.morphe.android.youtube"
     const val YOUTUBE = "com.google.android.youtube"
@@ -53,6 +65,26 @@ object Targets {
     const val SAMSUNG_EMAIL = "com.samsung.android.email.provider"
     const val GALAXY_STORE = "com.sec.android.app.samsungapps"
     const val STORE_BANNER = "store_banner"
+
+    private fun frameworkTarget(
+        packageName: String,
+        name: String,
+        detail: Int,
+        option: Option,
+        graphicsKey: String? = null,
+    ) =
+        Target(
+            packageName,
+            name,
+            "",
+            FrameworkBatteryPolicy.RULE,
+            detail,
+            buildList {
+                add(option)
+                if (graphicsKey != null) add(Option(graphicsKey, R.string.bg_gpu_trim))
+            },
+        )
+
     val all =
         listOf(
             Target(
@@ -196,21 +228,80 @@ object Targets {
                 R.string.bg_gpu_trim_detail,
                 listOf(Option("line_bg_gpu_trim", R.string.bg_gpu_trim)),
             ),
-            Target(
+            frameworkTarget(
+                OTORA,
+                "Otora Monitor",
+                R.string.otora_media_session_cache_detail,
+                Option("otora_media_session_cache", R.string.otora_media_session_cache),
+            ),
+            frameworkTarget(
+                MICROG,
+                "MicroG (Morphe)",
+                R.string.microg_mcs_heartbeat_detail,
+                Option("microg_mcs_heartbeat", R.string.microg_mcs_heartbeat),
+            ),
+            frameworkTarget(
+                THREADS,
+                "Threads",
+                R.string.barcelona_telemetry_alarms_detail,
+                Option("barcelona_telemetry_alarms", R.string.barcelona_telemetry_alarms),
+                "barcelona_bg_gpu_trim",
+            ),
+            frameworkTarget(
                 INSTAGRAM,
                 "Instagram",
-                "",
-                BackgroundGraphicsTrimPolicy.RULE,
-                R.string.bg_gpu_trim_detail,
-                listOf(Option("instagram_bg_gpu_trim", R.string.bg_gpu_trim)),
+                R.string.instagram_telemetry_alarms_detail,
+                Option("instagram_telemetry_alarms", R.string.instagram_telemetry_alarms),
+                "instagram_bg_gpu_trim",
             ),
-            Target(
+            frameworkTarget(
+                SHEALTH,
+                "Samsung Health",
+                R.string.shealth_background_alarms_detail,
+                Option("shealth_background_alarms", R.string.shealth_background_alarms),
+                "shealth_bg_gpu_trim",
+            ),
+            frameworkTarget(
+                KWGT,
+                "KWGT",
+                R.string.kustom_screen_off_throttle_detail,
+                Option("kustom_screen_off_throttle", R.string.kustom_screen_off_throttle),
+                "kustom_bg_gpu_trim",
+            ),
+            frameworkTarget(
+                CHATGPT,
+                "ChatGPT",
+                R.string.chatgpt_background_guard_detail,
+                Option("chatgpt_background_guard", R.string.chatgpt_background_guard),
+                "chatgpt_bg_gpu_trim",
+            ),
+            frameworkTarget(
+                RAINCORD,
+                "Raincord",
+                R.string.raincord_block_logcat_detail,
+                Option("raincord_block_logcat", R.string.raincord_block_logcat),
+                "raincord_bg_gpu_trim",
+            ),
+            frameworkTarget(
+                SPEEDTEST,
+                "Speedtest",
+                R.string.speedtest_bg_reports_detail,
+                Option("speedtest_bg_reports", R.string.speedtest_bg_reports),
+                "speedtest_bg_gpu_trim",
+            ),
+            frameworkTarget(
+                REDDIT,
+                "Reddit",
+                R.string.reddit_background_guard_detail,
+                Option("reddit_background_guard", R.string.reddit_background_guard),
+                "reddit_bg_gpu_trim",
+            ),
+            frameworkTarget(
                 TWITTER,
                 "X (Twitter)",
-                "",
-                BackgroundGraphicsTrimPolicy.RULE,
-                R.string.bg_gpu_trim_detail,
-                listOf(Option("twitter_bg_gpu_trim", R.string.bg_gpu_trim)),
+                R.string.twitter_bg_work_detail,
+                Option("twitter_bg_work", R.string.twitter_bg_work),
+                "twitter_bg_gpu_trim",
             ),
             Target(
                 YOUTUBE_MORPHE,

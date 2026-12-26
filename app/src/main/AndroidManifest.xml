@@ -16,7 +16,16 @@
         <package android:name="jp.kamesan.android.multiple_picture_wallpaper_2" />
         <package android:name="com.pryshedko.mtisland" />
         <package android:name="jp.naver.line.android" />
+        <package android:name="app.otora.monitor" />
+        <package android:name="app.morphe.android.gms" />
+        <package android:name="com.instagram.barcelona" />
         <package android:name="com.instagram.android" />
+        <package android:name="com.sec.android.app.shealth" />
+        <package android:name="org.kustom.widget" />
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="dev.raincord.app" />
+        <package android:name="org.zwanoo.android.speedtest" />
+        <package android:name="com.reddit.frontpage" />
         <package android:name="com.twitter.android" />
         <package android:name="app.morphe.android.youtube" />
         <package android:name="com.google.android.youtube" />

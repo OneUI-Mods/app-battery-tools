@@ -58,8 +58,8 @@ class ModuleProvider : ContentProvider() {
                     },
                 )
             } else {
-                // Android標準ライフサイクルのみを使うGPU解放対象に限り、公式版・署名差し替え版の双方に対応する。
-                check(target.rule == BackgroundGraphicsTrimPolicy.RULE && signers.isNotEmpty())
+                // フレームワークだけを使う対象でも、インストール済みの署名と呼び出し元の照合は維持する。
+                check(target.isFrameworkOnly && signers.isNotEmpty())
             }
             val app = checkNotNull(info.applicationInfo)
             val platform =
@@ -90,7 +90,10 @@ class ModuleProvider : ContentProvider() {
         }
 
     private fun prepare(target: Targets.Target, identity: Identity?): GenerationStore.Result =
-        slots.getValue(target.packageName).prepare(identity?.generation) {
+        slots.getValue(target.packageName).prepare(
+            identity?.generation,
+            constantContract = target.rule == FrameworkBatteryPolicy.RULE,
+        ) {
             val host = checkNotNull(identity)
             DiscoveryBindings.checked(
                 (if (target.packageName == Targets.DIGIPOLICE)
