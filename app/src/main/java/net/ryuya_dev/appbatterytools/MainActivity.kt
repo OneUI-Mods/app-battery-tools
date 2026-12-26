@@ -22,6 +22,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var zombieTab: ZombieTabController
     private var zombieTabIndex = -1
     private val statuses = linkedMapOf<String, MaterialTextView>()
+    private val protectionWarnings = mutableMapOf<String, MaterialTextView>()
     private var guardBannerCard: View? = null
     private var guardBannerText: MaterialTextView? = null
     private val settings by lazy { getSharedPreferences("settings", 0) }
@@ -60,6 +61,9 @@ class MainActivity : AppCompatActivity() {
         for (target in Targets.all) {
             Ui.section(apps, targetTitle(target))
             val card = Ui.card(apps)
+            val warning = Ui.text(this, "", title = true).apply { visibility = View.GONE }
+            protectionWarnings[target.packageName] = warning
+            card.addView(warning)
             target.options.forEachIndexed { i, option ->
                 if (i > 0) Ui.divider(card)
                 switch(card, option.key, option.label)
@@ -292,6 +296,17 @@ class MainActivity : AppCompatActivity() {
             val target = Targets.find(name) ?: continue
             val result = batch.getBundle(name) ?: continue
             val status = statuses.getValue(name)
+            val warning = protectionWarnings.getValue(name)
+            val protection = Protection.fromState(result.getString("discovery"))
+            if (protection != null) {
+                blocked.remove(name)
+                val message = getString(Ui.protectionMessage(protection))
+                warning.text = message
+                warning.visibility = View.VISIBLE
+                status.text = message
+                continue
+            }
+            warning.visibility = View.GONE
             val hostState = result.getString("hostState")
             if (hostState == "guard_blocked") blocked.add(name) else blocked.remove(name)
             fun state(value: String?) =

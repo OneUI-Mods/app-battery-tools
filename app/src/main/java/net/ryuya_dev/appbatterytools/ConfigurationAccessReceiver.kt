@@ -19,7 +19,15 @@ open class ConfigurationAccessReceiver : BroadcastReceiver() {
                         .getPackagesForUid(uid)
                         .orEmpty()
                         .mapNotNull(Targets::find)
-                        .forEach { ConfigurationAccess.grant(context, it) }
+                        .forEach {
+                            // 明示要求でも保護機構と署名の確認を経てから許可する。
+                            context.contentResolver.call(
+                                ModuleProvider.URI,
+                                "prepare",
+                                it.packageName,
+                                null,
+                            )
+                        }
                 } else {
                     if (action == Intent.ACTION_MY_PACKAGE_REPLACED)
                         BootSettings.syncReceiver(context)

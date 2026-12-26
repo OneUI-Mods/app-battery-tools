@@ -17,6 +17,12 @@ import com.google.android.material.textview.MaterialTextView
 
 /** セクション見出しにはテーマの主色を使い、枠のないグループ内を細い線で区切る。 全体スイッチだけ背景色を変えて強調する。 */
 internal object Ui {
+    fun protectionMessage(protection: Protection): Int =
+        when (protection) {
+            Protection.PAIRIP -> R.string.state_protected_pairip
+            Protection.LSPATCH -> R.string.state_protected_lspatch
+        }
+
     fun Context.dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
 
     fun Context.color(attr: Int) = MaterialColors.getColor(this, attr, "Ui")

@@ -24,6 +24,54 @@ class DiscoverySlotTest {
     }
 
     @Test
+    fun protectedHostInvalidatesQueuedDiscoveryAndNeverExposesOldBindings() {
+        slot.prepare("old") { error("予約済みの探索") }
+        for (mechanism in Protection.entries) {
+            val result =
+                slot.prepare(null, constantContract = true, protection = mechanism) {
+                    error("保護対象への固定契約の適用")
+                }
+            assertEquals(mechanism.state, result.discoveryState)
+            assertEquals(mechanism, Protection.fromState(result.discoveryState))
+            assertFalse(DiscoveryReadiness.pending(result.discoveryState))
+            while (tasks.isNotEmpty()) tasks.removeFirst().run()
+            assertEquals(result, slot.snapshot())
+            assertTrue(result.bindings.isEmpty())
+            assertEquals(0, slot.searches.get())
+        }
+        assertEquals("ready", slot.prepare("clean", true) { mapOf("apk" to "new") }.state)
+        slot.prepare(null, protection = Protection.PAIRIP) { error("探索不要") }
+        assertEquals("protected_pairip", slot.snapshot().state)
+        assertTrue(slot.snapshot().bindings.isEmpty())
+        assertEquals("not_installed_or_untrusted", slot.prepare(null) { error("未導入") }.state)
+    }
+
+    @Test
+    fun protectionDuringDiscoveryPreventsSavingOrPublishingItsResult() {
+        slot.prepare("old") {
+            slot.prepare(null, protection = Protection.PAIRIP) { error("保護対象の探索") }
+            mapOf("apk" to "old")
+        }
+        tasks.removeFirst().run()
+        assertEquals("protected_pairip", slot.snapshot().state)
+        assertTrue(slot.snapshot().bindings.isEmpty())
+        assertEquals("interrupted", store.readExisting("old")?.state)
+        assertTrue(events.isEmpty())
+        assertTrue(tasks.isEmpty())
+    }
+
+    @Test
+    fun resetDoesNotReenableAProtectedHost() {
+        fun prepare() = slot.prepare(null, protection = Protection.LSPATCH) { error("探索不要") }
+        prepare()
+        slot.reset { prepare() }
+        assertEquals("protected_lspatch", slot.snapshot().state)
+        tasks.removeFirst().run()
+        assertEquals(listOf("protected_lspatch"), events)
+        assertTrue(tasks.isEmpty())
+    }
+
+    @Test
     fun fixedContractIsReadyAtAttachWithoutDiskOrWorker() {
         val fixed = DiscoverySlot({ error("不要なワーカー") }, { error("不要なファイル操作") }) {}
         val bindings = mapOf("contract" to FrameworkBatteryPolicy.CONTRACT)

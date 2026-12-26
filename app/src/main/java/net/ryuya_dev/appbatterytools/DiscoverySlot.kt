@@ -13,19 +13,24 @@ internal class DiscoverySlot(
     private var clearing = false
     private var clearFailed = false
     private var generation: String? = null
+    private var protection: Protection? = null
     private var pending = false
     private var result: GenerationStore.Result? = null
     val searches = AtomicInteger()
 
     /** 通知を受けた画面ではパッケージ情報の再照会も探索の再予約も行わない。 */
     @Synchronized
-    fun snapshot(): GenerationStore.Result =
-        when {
+    fun snapshot(): GenerationStore.Result {
+        protection?.let {
+            return GenerationStore.Result(it.state)
+        }
+        return when {
             clearing || pending -> GenerationStore.Result("preparing")
             clearFailed -> GenerationStore.Result("failed")
             generation == null -> GenerationStore.Result("not_installed_or_untrusted")
             else -> result ?: GenerationStore.Result("preparing")
         }
+    }
 
     @Synchronized
     fun reset(prepare: () -> Unit) {
@@ -50,17 +55,26 @@ internal class DiscoverySlot(
     fun prepare(
         key: String?,
         constantContract: Boolean = false,
+        protection: Protection? = null,
         explore: () -> Map<String, String?>,
     ): GenerationStore.Result {
-        if (clearing || clearFailed) return snapshot()
-        if (generation != key) {
+        if (generation != key || this.protection != protection) {
             // 同じキーに戻った場合にも途中の旧処理を識別する。
-            resetGeneration++
+            if (!clearing) resetGeneration++
             generation = key
+            this.protection = protection
             result = null
             pending = false
         }
-        if (key == null || pending || result != null) return snapshot()
+        if (
+            protection != null ||
+                clearing ||
+                clearFailed ||
+                key == null ||
+                pending ||
+                result != null
+        )
+            return snapshot()
         // 固定の契約は世代ごとにメモリへ直接保存し、他アプリの探索待ちやファイル操作を避ける。
         if (constantContract) return GenerationStore.Result("ready", explore()).also { result = it }
         // attach 内からは確定済みのファイルだけを読み、探索と書き込みはワーカーに任せる。

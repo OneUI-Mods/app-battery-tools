@@ -9,10 +9,25 @@ import android.os.Binder
 import android.os.Bundle
 import android.os.Process
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /** モジュールの内部領域で、対象別に解析世代と診断情報を管理する。 */
 class ModuleProvider : ContentProvider() {
-    private data class Identity(val generation: String, val apk: String, val files: List<String>)
+    private sealed interface Host
+
+    private data class Identity(val generation: String, val apk: String, val files: List<String>) :
+        Host
+
+    private data class Protected(val mechanism: Protection) : Host
+
+    private data class Inspection(
+        val generation: String,
+        val nativeLibraryDir: String?,
+        val protection: Protection?,
+    )
+
+    // 頻繁な診断報告のたびに APK を開かないよう、対象ごとに最新の世代だけを保持する。
+    private val inspections = ConcurrentHashMap<String, Inspection>()
 
     private val slots by lazy {
         val worker = BackgroundExecutors.serial("BatteryDiscovery", idleMillis = 1_000)
@@ -35,8 +50,8 @@ class ModuleProvider : ContentProvider() {
     override fun onCreate() = true
 
     @Suppress("DEPRECATION")
-    private fun identity(target: Targets.Target): Identity? =
-        try {
+    private fun identity(target: Targets.Target): Host? {
+        return try {
             val info =
                 appContext()
                     .packageManager
@@ -44,6 +59,43 @@ class ModuleProvider : ContentProvider() {
                         target.packageName,
                         PackageManager.GET_SIGNING_CERTIFICATES,
                     )
+            val app = checkNotNull(info.applicationInfo)
+            val platform =
+                if (target.packageName == Targets.SEAD) listOf(CameraWorkerDiscovery.FRAMEWORK)
+                else emptyList()
+            val files = listOf(app.sourceDir) + app.splitSourceDirs.orEmpty() + platform
+            val fileSignatures = files.map { path ->
+                val file = File(path)
+                "$path:${file.length()}:${file.lastModified()}"
+            }
+            val generation =
+                GenerationStore.buildGenerationKey(
+                    rule = target.rule,
+                    moduleVersionCode = BuildConfig.VERSION_CODE,
+                    fingerprint = android.os.Build.FINGERPRINT.orEmpty(),
+                    hostVersionCode = info.longVersionCode,
+                    lastUpdateTime = info.lastUpdateTime,
+                    certificate = target.certificate,
+                    fileSignatures = fileSignatures,
+                )
+            // 再署名で証明書が変わった場合にも、停止理由だけは画面に伝える。
+            val inspection =
+                inspections.compute(target.packageName) { _, previous ->
+                    if (
+                        previous?.generation == generation &&
+                            previous.nativeLibraryDir == app.nativeLibraryDir
+                    )
+                        previous
+                    else
+                        Inspection(
+                            generation,
+                            app.nativeLibraryDir,
+                            ProtectedAppDetector.detect(app),
+                        )
+                }
+            inspection?.protection?.let {
+                return Protected(it)
+            }
             val signers =
                 info.signingInfo
                     ?.let {
@@ -61,40 +113,22 @@ class ModuleProvider : ContentProvider() {
                 // フレームワークだけを使う対象でも、インストール済みの署名と呼び出し元の照合は維持する。
                 check(target.isFrameworkOnly && signers.isNotEmpty())
             }
-            val app = checkNotNull(info.applicationInfo)
-            val platform =
-                if (target.packageName == Targets.SEAD) listOf(CameraWorkerDiscovery.FRAMEWORK)
-                else emptyList()
-            val files = listOf(app.sourceDir) + app.splitSourceDirs.orEmpty() + platform
-            val fileSignatures = files.map { path ->
-                val file = File(path)
-                "$path:${file.length()}:${file.lastModified()}"
-            }
-            Identity(
-                GenerationStore.buildGenerationKey(
-                    rule = target.rule,
-                    moduleVersionCode = BuildConfig.VERSION_CODE,
-                    fingerprint = android.os.Build.FINGERPRINT.orEmpty(),
-                    hostVersionCode = info.longVersionCode,
-                    lastUpdateTime = info.lastUpdateTime,
-                    certificate = target.certificate,
-                    fileSignatures = fileSignatures,
-                ),
-                app.sourceDir,
-                files,
-            )
+            Identity(generation, app.sourceDir, files)
         } catch (_: PackageManager.NameNotFoundException) {
+            inspections.remove(target.packageName)
             null
         } catch (_: IllegalStateException) {
             null
         }
+    }
 
-    private fun prepare(target: Targets.Target, identity: Identity?): GenerationStore.Result =
+    private fun prepare(target: Targets.Target, host: Host?): GenerationStore.Result =
         slots.getValue(target.packageName).prepare(
-            identity?.generation,
+            (host as? Identity)?.generation,
             constantContract = target.rule == FrameworkBatteryPolicy.RULE,
+            protection = (host as? Protected)?.mechanism,
         ) {
-            val host = checkNotNull(identity)
+            check(host is Identity)
             DiscoveryBindings.checked(
                 (if (target.packageName == Targets.DIGIPOLICE)
                     DigiPoliceDiscovery.explore(host.apk, host.files)
@@ -123,7 +157,10 @@ class ModuleProvider : ContentProvider() {
                     .putLong("updated", System.currentTimeMillis())
                     .apply()
             }
-            slots.getValue(target.packageName).reset { prepare(target, identity(target)) }
+            slots.getValue(target.packageName).reset {
+                inspections.remove(target.packageName)
+                prepare(target, identity(target))
+            }
         }
         return Bundle().apply { putLong(KEY_RESET_EPOCH, nextEpoch) }
     }
@@ -154,7 +191,9 @@ class ModuleProvider : ContentProvider() {
             val batch = Bundle()
             for (target in selected(arg)) {
                 val host = identity(target)
-                if (host != null && (method == "prepare" || extras?.getBoolean("grant") == true)) {
+                if (
+                    host is Identity && (method == "prepare" || extras?.getBoolean("grant") == true)
+                ) {
                     runCatching { ConfigurationAccess.grant(c, target) }
                 }
                 prepare(target, host)
@@ -169,6 +208,12 @@ class ModuleProvider : ContentProvider() {
             check(c.packageManager.getPackagesForUid(uid).orEmpty().contains(target.packageName))
         }
         val host = identity(target)
+        if (host is Protected) {
+            require(method == "settings" || method == "status" || method == "report")
+            prepare(target, host)
+            // 保護対象へ設定や探索結果を渡さず、古いプロセスからの報告も採用しない。
+            return protectedStatus(host.mechanism)
+        }
         if (external) checkNotNull(host) { "Reviewed installed host required" }
         if (method == "report") {
             val statePrefs = c.getSharedPreferences("status_${target.packageName}", 0)
@@ -229,8 +274,19 @@ class ModuleProvider : ContentProvider() {
         }
     }
 
+    private fun protectedStatus(protection: Protection) =
+        Bundle().apply {
+            putBoolean("enabled", false)
+            putBoolean("ready", false)
+            putString("discovery", protection.state)
+            putString("hostState", protection.state)
+        }
+
     private fun status(target: Targets.Target): Bundle {
         val data = slots.getValue(target.packageName).snapshot()
+        Protection.fromState(data.state)?.let {
+            return protectedStatus(it)
+        }
         return Bundle().apply {
             putString("discovery", data.discoveryState)
             putBoolean("ready", data.state == "ready")

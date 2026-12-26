@@ -21,6 +21,8 @@
   <string name="state_active">Hook loaded</string>
   <string name="state_removed">Location cleanup requested</string>
   <string name="state_disabled">Disabled</string>
+  <string name="state_protected_pairip">Pairip protection detected. Hooks were disabled automatically. We recommend removing this app from the Vector scope.</string>
+  <string name="state_protected_lspatch">Embedded LSPatch detected. Hooks were disabled automatically. We recommend removing this app from the Vector scope.</string>
   <string name="state_restart">Restart this app after preparation</string>
   <string name="state_absent">Target missing or signer unsupported</string>
   <string name="state_unsupported">Not applied: analysis or hook check failed</string>

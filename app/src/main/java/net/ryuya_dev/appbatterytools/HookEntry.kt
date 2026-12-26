@@ -72,6 +72,15 @@ class HookEntry : XposedModule() {
                 )
         )
             return
+        val protection = ProtectedAppDetector.detect(param.applicationInfo)
+        if (protection != null) {
+            Log.w(
+                "AppBatteryTools",
+                "保護機構(${protection.name})を検出したため ${param.packageName} へのフックをスキップします",
+            )
+            if (param.isFirstPackage) detach()
+            return
+        }
         NativeHeapPurge.configure(moduleApplicationInfo)
         Log.i(
             "AppBatteryTools",
@@ -158,6 +167,14 @@ class HookEntry : XposedModule() {
             val context = requireNotNull((handoff?.getOrNull(0) ?: saved) as? Context)
             // 更新で対象から外れたホストでは finally で旧フックだけを解除する。
             if (Targets.find(context.packageName) == null) return
+            val protection = ProtectedAppDetector.detect(context.applicationInfo)
+            if (protection != null) {
+                Log.w(
+                    "AppBatteryTools",
+                    "保護機構(${protection.name})を検出したため ${context.packageName} への再接続をスキップします",
+                )
+                return
+            }
             NativeHeapPurge.configure(moduleApplicationInfo)
             storeState = handoff?.getOrNull(1) as? Array<*>
             reconnectHost = context
@@ -271,9 +288,14 @@ class HookEntry : XposedModule() {
                 requestAccess(app)
                 return true
             }
-        if (
-            !config.getBoolean("ready") && DiscoveryReadiness.pending(config.getString("discovery"))
-        ) {
+        val discovery = config.getString("discovery")
+        if (Protection.fromState(discovery) != null) {
+            // 取得までに対象が更新された場合も、探索待ちや非対応の報告を残さない。
+            stopObservingDiscovery(app)
+            initialized = true
+            return true
+        }
+        if (!config.getBoolean("ready") && DiscoveryReadiness.pending(discovery)) {
             report(app, "not_ready")
             return false
         }

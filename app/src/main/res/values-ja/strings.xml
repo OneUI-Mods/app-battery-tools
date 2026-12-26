@@ -22,6 +22,8 @@
   <string name="state_active">フック読み込み済み</string>
   <string name="state_removed">位置情報の解除を要求済み</string>
   <string name="state_disabled">OFF</string>
+  <string name="state_protected_pairip">Pairip 保護を検出したため、フックを自動停止しました。Vector のスコープからこのアプリを除外することをおすすめします。</string>
+  <string name="state_protected_lspatch">LSPatch の埋め込みを検出したため、フックを自動停止しました。Vector のスコープからこのアプリを除外することをおすすめします。</string>
   <string name="state_restart">準備完了後に対象アプリを再起動してください</string>
   <string name="state_absent">対象アプリが未導入、または署名が未対応</string>
   <string name="state_unsupported">適用見送り・解析またはフックの照合に失敗</string>
