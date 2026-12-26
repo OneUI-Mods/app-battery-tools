@@ -101,12 +101,8 @@ Hook: %2$s
   <string name="instagram_telemetry_alarms_detail">Delays upload alarms by at least 6 hours, blocks reporting jobs and limits repeat background fetch reservations to once every 2 hours. The feed may refresh later.</string>
   <string name="shealth_background_alarms">Reduce wakeups for reports and automatic sync</string>
   <string name="shealth_background_alarms_detail">Stops selected reports and sync alarms from waking the device and defers them for at least 4 hours with the screen off. Blocks the reporting job. Step counting and manual sync are outside this filter.</string>
-  <string name="kustom_screen_off_throttle">Reduce wakeups while the screen is off</string>
-  <string name="kustom_screen_off_throttle_detail">Prevents background alarms from waking the device with the screen off and limits analytics jobs and alarms. Widget updates may wait until the device wakes.</string>
   <string name="chatgpt_background_guard">Limit background location and reporting</string>
   <string name="chatgpt_background_guard_detail">Skips new Android location requests while no activity is started and limits reporting jobs and alarms. Does not stop remote sessions.</string>
-  <string name="raincord_block_logcat">Block logcat startup and analytics jobs</string>
-  <string name="raincord_block_logcat_detail">Prevents the app from launching logcat and stops selected analytics jobs. Diagnostic logs may be unavailable.</string>
   <string name="speedtest_bg_reports">Stop background reports and analytics jobs</string>
   <string name="speedtest_bg_reports_detail">Cancels scheduled background reports and analytics jobs and prevents new ones. Related alarms are delayed by at least 6 hours.</string>
   <string name="reddit_background_guard">Limit background wakeups and analytics</string>

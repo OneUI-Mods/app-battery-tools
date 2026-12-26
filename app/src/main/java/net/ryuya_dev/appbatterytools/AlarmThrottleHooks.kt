@@ -70,8 +70,7 @@ internal class AlarmThrottleHooks(
                 val meta =
                     if (background || operation == null) null
                     else synchronized(metadata) { metadata[operation] }
-                if (meta == null && !background && group != AlarmThrottlePolicy.Group.KWGT)
-                    return@interceptUntilRetirement chain.proceed()
+                if (meta == null && !background) return@interceptUntilRetirement chain.proceed()
                 val decision =
                     AlarmThrottlePolicy.decide(
                         group,
@@ -81,8 +80,7 @@ internal class AlarmThrottleHooks(
                         idle,
                         when (group) {
                             AlarmThrottlePolicy.Group.MICROG,
-                            AlarmThrottlePolicy.Group.HEALTH,
-                            AlarmThrottlePolicy.Group.KWGT -> interactive()
+                            AlarmThrottlePolicy.Group.HEALTH -> interactive()
                             else -> true
                         },
                         startedActivities(),

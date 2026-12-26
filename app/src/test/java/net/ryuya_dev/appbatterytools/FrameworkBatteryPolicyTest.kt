@@ -18,9 +18,7 @@ class FrameworkBatteryPolicyTest {
                 listOf("instagram_telemetry_alarms", "instagram_bg_gpu_trim"),
             "com.sec.android.app.shealth" to
                 listOf("shealth_background_alarms", "shealth_bg_gpu_trim"),
-            "org.kustom.widget" to listOf("kustom_screen_off_throttle", "kustom_bg_gpu_trim"),
             "com.openai.chatgpt" to listOf("chatgpt_background_guard", "chatgpt_bg_gpu_trim"),
-            "dev.raincord.app" to listOf("raincord_block_logcat", "raincord_bg_gpu_trim"),
             "org.zwanoo.android.speedtest" to
                 listOf("speedtest_bg_reports", "speedtest_bg_gpu_trim"),
             "com.reddit.frontpage" to listOf("reddit_background_guard", "reddit_bg_gpu_trim"),
@@ -83,7 +81,6 @@ class FrameworkBatteryPolicyTest {
             )
             assertEquals(name == Targets.OTORA, primary.mediaCache)
             assertEquals(name == Targets.CHATGPT, primary.locationGuard)
-            assertEquals(name == Targets.RAINCORD, primary.blockLogcat)
             assertEquals(gpu != null, primary.jobs != null)
             val group =
                 when (name) {
@@ -91,7 +88,6 @@ class FrameworkBatteryPolicyTest {
                     Targets.THREADS -> Group.THREADS
                     Targets.INSTAGRAM -> Group.INSTAGRAM
                     Targets.SHEALTH -> Group.HEALTH
-                    Targets.KWGT -> Group.KWGT
                     Targets.CHATGPT -> Group.TRANSPORT
                     Targets.SPEEDTEST -> Group.SPEEDTEST
                     Targets.TWITTER,

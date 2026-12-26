@@ -20,11 +20,7 @@ internal class FrameworkBatteryHooks(
     fun install(target: Targets.Target, config: Bundle) {
         val profile = FrameworkBatteryPolicy.resolve(target, config::getBoolean)
         val activities = StartedActivities()
-        if (
-            profile.locationGuard ||
-                profile.alarms == AlarmThrottlePolicy.Group.BACKGROUND ||
-                profile.alarms == AlarmThrottlePolicy.Group.KWGT
-        ) {
+        if (profile.locationGuard || profile.alarms == AlarmThrottlePolicy.Group.BACKGROUND) {
             activities.install(module, app)
         }
         val power = app.getSystemService(PowerManager::class.java)
@@ -37,7 +33,6 @@ internal class FrameworkBatteryHooks(
             MediaSessionCacheHooks(module, app, ::interactive, changed).install()
         if (profile.locationGuard)
             BackgroundLocationGuardHooks(module, activities::count, changed).install()
-        if (profile.blockLogcat) LogcatProcessGuardHooks(module, changed).install()
         profile.alarms?.let {
             AlarmThrottleHooks(module, it, ::interactive, activities::count, changed).install()
         }

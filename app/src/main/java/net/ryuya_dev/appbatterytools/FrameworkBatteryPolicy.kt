@@ -10,7 +10,6 @@ internal object FrameworkBatteryPolicy {
         val jobs: JobFilterPolicy.Rules? = null,
         val mediaCache: Boolean = false,
         val locationGuard: Boolean = false,
-        val blockLogcat: Boolean = false,
         val trimGraphics: Boolean = false,
     )
 
@@ -34,21 +33,11 @@ internal object FrameworkBatteryPolicy {
                 ),
             Targets.SHEALTH to
                 Profile(AlarmThrottlePolicy.Group.HEALTH, JobFilterPolicy.Rules(transport)),
-            Targets.KWGT to
-                Profile(
-                    AlarmThrottlePolicy.Group.KWGT,
-                    JobFilterPolicy.Rules(transport + "AppMeasurementJobService"),
-                ),
             Targets.CHATGPT to
                 Profile(
                     AlarmThrottlePolicy.Group.TRANSPORT,
                     JobFilterPolicy.Rules(transport),
                     locationGuard = true,
-                ),
-            Targets.RAINCORD to
-                Profile(
-                    jobs = JobFilterPolicy.Rules(transport + "AnalyticsJobService"),
-                    blockLogcat = true,
                 ),
             Targets.SPEEDTEST to
                 Profile(

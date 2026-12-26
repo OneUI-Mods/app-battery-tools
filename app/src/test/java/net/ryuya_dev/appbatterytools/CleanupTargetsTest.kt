@@ -1,6 +1,7 @@
 package net.ryuya_dev.appbatterytools
 
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -8,9 +9,22 @@ class CleanupTargetsTest {
     @Test
     fun targetsAgreeWithManifestScopeAndSettings() {
         val scope = File("src/main/resources/META-INF/xposed/scope.list").readLines()
-        val manifest = File("src/main/AndroidManifest.xml").readText()
+        val packages =
+            DocumentBuilderFactory.newInstance()
+                .newDocumentBuilder()
+                .parse(File("src/main/AndroidManifest.xml"))
+                .getElementsByTagName("package")
+        val queries =
+            (0 until packages.length).map {
+                packages.item(it).attributes.getNamedItem("android:name").nodeValue
+            }
         assertEquals(Targets.all.map { it.packageName }.sorted(), scope.sorted())
-        for (name in scope) assertTrue(manifest.contains("<package android:name=\"$name\""))
+        assertEquals(scope.sorted(), queries.sorted())
+        // Vector の注入直後にクラッシュするため、設定の ON/OFF にかかわらず対象外とする。
+        for (name in listOf("org.kustom.widget", "dev.raincord.app")) {
+            assertFalse(name, name in scope)
+            assertNull(name, Targets.find(name))
+        }
         val windows = checkNotNull(Targets.find(Targets.WINDOWS))
         assertEquals("windows-owned-resources-v2", windows.rule)
         assertEquals(

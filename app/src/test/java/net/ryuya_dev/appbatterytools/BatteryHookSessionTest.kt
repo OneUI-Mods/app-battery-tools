@@ -18,7 +18,6 @@ class BatteryHookSessionTest {
     private val events = mutableListOf<String>()
     private val active = mutableMapOf<Int, Hooker>()
     private var nextId = 0
-    private var expectedMode = XposedInterface.ExceptionMode.PROTECTIVE
     private val framework =
         fake<XposedInterface> { _, method, arguments ->
             when (method) {
@@ -36,7 +35,7 @@ class BatteryHookSessionTest {
         fake<HookBuilder> { proxy, method, arguments ->
             when (method) {
                 "setExceptionMode" -> {
-                    assertEquals(expectedMode, arguments.single())
+                    assertEquals(XposedInterface.ExceptionMode.PROTECTIVE, arguments.single())
                     proxy
                 }
                 "intercept" -> {
@@ -63,45 +62,19 @@ class BatteryHookSessionTest {
     }
 
     @Test
-    fun logcatThrowsOnlyForTheSelectedProcessAndRetiresAllOverloads() {
-        expectedMode = XposedInterface.ExceptionMode.PASSTHROUGH
-        val hooks = LogcatProcessGuardHooks(session) { events += "blocked" }
-        session.transaction { hooks.install() }
-        val overloads =
-            Runtime::class.java.declaredMethods.count {
-                it.name == "exec" && java.lang.reflect.Modifier.isPublic(it.modifiers)
-            }
-        assertEquals(overloads + 1, active.size)
-        val process = active.values.last()
-        fun chain(command: String) =
-            fake<Chain> { _, method, _ ->
-                when (method) {
-                    "getThisObject" -> ProcessBuilder(command)
-                    "proceed" -> "original"
-                    else -> error(method)
-                }
-            }
-        val error =
-            assertThrows(java.io.IOException::class.java) {
-                process.intercept(chain("/system/bin/logcat"))
-            }
-        assertEquals("Blocked background logcat by AppBatteryTools", error.message)
-        assertEquals("original", process.intercept(chain("echo")))
-        for (hook in active.values.toList().dropLast(1)) {
-            for (argument in listOf("logcat -d", arrayOf("sh", "-c", "logcat -d"))) {
-                assertThrows(java.io.IOException::class.java) {
-                    hook.intercept(
-                        fake<Chain> { _, name, _ ->
-                            check(name == "getArgs")
-                            listOf(argument)
-                        },
-                    )
-                }
+    fun hooksRegisteredUntilRetirementAreRemovedOnceOnRollbackOrReload() {
+        assertThrows(IllegalStateException::class.java) {
+            session.transaction {
+                session.hook(target).interceptUntilRetirement { "old" }
+                error("登録失敗")
             }
         }
+        assertTrue(active.isEmpty())
+        session.transaction { session.hook(target).interceptUntilRetirement { "new" } }
+        assertEquals(1, active.size)
         assertTrue(session.tryRetire {})
         assertTrue(active.isEmpty())
-        assertEquals("original", process.intercept(chain("logcat")))
+        assertEquals(listOf("unhook-1", "unhook-2"), events)
     }
 
     @Test

@@ -4,7 +4,7 @@
 
 [日本語](README.md) · [English](README.en.md)
 
-対象アプリごとの不要な電池・メモリ消費を抑えるVector / Xposedモジュールです。v0.9.18はAndroid 15〜17（targetSdk 37）、libxposed API 102に対応します。
+対象アプリごとの不要な電池・メモリ消費を抑えるVector / Xposedモジュールです。v0.9.19はAndroid 15〜17（targetSdk 37）、libxposed API 102に対応します。
 
 安定版は [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) または [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest) からインストール・更新できます。
 
@@ -42,12 +42,10 @@
 | MicroG (Morphe) | 接続確認は15分後、再接続は5分後以降に予約し、消灯時の起床を抑制。再接続や通知が遅れる場合があります |
 | Threads・Instagram | 診断データの送信を6時間後以降に延ばし、集計ジョブを停止。Instagramでは同じバックグラウンド取得ジョブの再予約を2時間に1回までに制限 |
 | Samsung Health | レポートや自動同期による起床を抑え、消灯中は4時間後以降に延期。集計ジョブを停止。歩数センサーと手動同期は対象外 |
-| KWGT | 消灯中、画面を閉じたアプリの起床アラームと集計処理を制限。ウィジェットの更新が遅れる場合があります |
 | ChatGPT | アプリの画面をすべて閉じた後の新しい位置取得要求と集計処理を制限。リモートセッションのサービスは停止しません |
-| Raincord | logcatの新規起動と一部の集計ジョブを停止。診断ログが取得できなくなる場合があります |
 | Speedtest | バックグラウンドレポートと集計ジョブの既存予約と新規予約を停止し、関連するアラームを6時間後以降に延期 |
 | Reddit・X (Twitter) | 非表示時のアラームによる起床と集計ジョブを制限。Xでは消灯中または非表示時に同じジョブの再予約を30分に1回までに制限 |
-| バックグラウンドGPU・ネイティブヒープ解放対象（LINE、Threads、Instagram、Samsung Health、KWGT、ChatGPT、Raincord、Speedtest、Reddit、X (Twitter)、YouTube、YouTube (Morphe)、Google、Samsung Capture、設定、MacroDroid、Samsung Email） | すべての画面が非表示になってから1.5秒後に、未解放のGPUテクスチャ・グリフキャッシュ・非表示描画コンテキストと未使用ネイティブヒープ（Scudo）を回収（Googleはオーバーレイウィンドウの非表示にも対応） |
+| バックグラウンドGPU・ネイティブヒープ解放対象（LINE、Threads、Instagram、Samsung Health、ChatGPT、Speedtest、Reddit、X (Twitter)、YouTube、YouTube (Morphe)、Google、Samsung Capture、設定、MacroDroid、Samsung Email） | すべての画面が非表示になってから1.5秒後に、未解放のGPUテクスチャ・グリフキャッシュ・非表示描画コンテキストと未使用ネイティブヒープ（Scudo）を回収（Googleはオーバーレイウィンドウの非表示にも対応） |
 
 Goveeは起動保護との競合を避け、起動処理が終わってから準備します。それ以前に開始済みの探索には次回登録から作用します。
 
@@ -59,9 +57,9 @@ Windowsにリンクの有効な接続・通知同期・ファイル転送の間�
 
 バックグラウンドGPU・ネイティブヒープ解放は、対象アプリの画面や可視ウィンドウがすべて非表示になった状態でのみ実行します。バックグラウンド再生・PiP・通知・画面状態は維持します。Samsungのバックグラウンド凍結より先に解放を完了させるため、非表示から1.5秒後に実行します。
 
-上表のOtora MonitorからXまでの11アプリでは、Android標準APIを使うためアプリ内のコード解析を行いません。GPU解放はそれぞれの省電力設定と別に切り替えられます。ジョブの停止は有効化時に予約済みの対象にも適用し、OFFにしても取り消した予約は復元されません。更新や同期が遅れる場合は該当の設定をOFFにしてアプリを再起動してください。
+上表のOtora MonitorからXまでの9アプリでは、Android標準APIを使うためアプリ内のコード解析を行いません。GPU解放はそれぞれの省電力設定と別に切り替えられます。ジョブの停止は有効化時に予約済みの対象にも適用し、OFFにしても取り消した予約は復元されません。更新や同期が遅れる場合は該当の設定をOFFにしてアプリを再起動してください。
 
-KWGTとRaincordではXposed環境との競合が報告されています。起動に問題がある場合はVectorのスコープから該当アプリを外してください。
+**v0.9.18から更新する方へ**　起動時のクラッシュを防ぐため、KWGTとRaincordを対象から外しました。Vectorでこのモジュールのスコープにどちらかが残っている場合は、該当アプリのチェックを外してください。
 
 LANDropは画面が所有するエンジンの終了を確認した場合だけ解放します。バックグラウンドの転送・探索中には解放しません。Continuity Serviceは純正の停止要求を最後まで進める補正です。
 

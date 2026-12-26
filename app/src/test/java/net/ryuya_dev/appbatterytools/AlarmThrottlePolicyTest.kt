@@ -89,25 +89,21 @@ class AlarmThrottlePolicyTest {
     }
 
     @Test
-    fun backgroundRulesRequireTheRightActivityAndScreenStateEvenForUnknownOperations() {
-        for (group in Group.entries - setOf(Group.KWGT, Group.BACKGROUND)) {
+    fun onlyBackgroundRulesCanChangeUnknownWakeupsWithNoStartedActivities() {
+        for (group in Group.entries - Group.BACKGROUND) {
             assertEquals(Allow, decide(group))
             assertEquals(Allow, decide(group, "unrelated", "app.Other"))
         }
-        for (group in listOf(Group.KWGT, Group.BACKGROUND)) {
-            assertEquals(Rewrite(3, 42, true), decide(group))
-            assertEquals(Allow, decide(group, started = 1))
-            assertEquals(Allow, decide(group, type = 1))
-            assertEquals(Allow, decide(group, type = 3))
-            assertEquals(Allow, decide(group, type = 4))
-        }
-        assertEquals(Allow, decide(Group.KWGT, on = true))
+        assertEquals(Rewrite(3, 42, true), decide(Group.BACKGROUND))
         assertEquals(Rewrite(1, 42, true), decide(Group.BACKGROUND, type = 0, on = true))
+        assertEquals(Allow, decide(Group.BACKGROUND, started = 1))
+        assertEquals(Allow, decide(Group.BACKGROUND, component = transport, started = 1))
+        for (type in listOf(1, 3, 4)) assertEquals(Allow, decide(Group.BACKGROUND, type = type))
     }
 
     @Test
     fun transportAndSpeedtestDoNotShortenLongDelays() {
-        for (group in listOf(Group.SPEEDTEST, Group.TRANSPORT, Group.KWGT)) {
+        for (group in listOf(Group.SPEEDTEST, Group.TRANSPORT)) {
             assertEquals(
                 Rewrite(1, 22_600_000, true),
                 decide(group, component = transport, type = 0, on = true, started = 1),

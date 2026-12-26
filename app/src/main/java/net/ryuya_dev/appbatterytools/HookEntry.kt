@@ -153,12 +153,13 @@ class HookEntry : XposedModule() {
         pendingOldHooks.track(param.oldHookHandles)
         var accepted = false
         try {
-            NativeHeapPurge.configure(moduleApplicationInfo)
             val saved = param.savedInstanceState
             val handoff = saved as? Array<*>
             val context = requireNotNull((handoff?.getOrNull(0) ?: saved) as? Context)
+            // 更新で対象から外れたホストでは finally で旧フックだけを解除する。
+            if (Targets.find(context.packageName) == null) return
+            NativeHeapPurge.configure(moduleApplicationInfo)
             storeState = handoff?.getOrNull(1) as? Array<*>
-            check(Targets.find(context.packageName) != null)
             reconnectHost = context
             accepted =
                 MainThreadReload.install(main, { !retired && reconnectHost === context }) {

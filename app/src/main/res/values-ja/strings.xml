@@ -102,12 +102,8 @@
   <string name="instagram_telemetry_alarms_detail">送信予約を6時間後以降に延ばし、集計ジョブを停止します。同じ更新ジョブの再予約は2時間に1回までとなり、フィードの反映が遅れる場合があります。</string>
   <string name="shealth_background_alarms">レポートや自動同期による起床を抑える</string>
   <string name="shealth_background_alarms_detail">対象のレポートや同期で端末を起こさず、消灯中は4時間後以降に延ばします。集計ジョブも停止します。歩数センサーと手動同期は対象外です。</string>
-  <string name="kustom_screen_off_throttle">消灯中の起床を抑える</string>
-  <string name="kustom_screen_off_throttle_detail">消灯中は非表示のアプリが端末を起こさないようにし、集計ジョブと送信予約を制限します。ウィジェットの更新が端末の起床まで遅れる場合があります。</string>
   <string name="chatgpt_background_guard">非表示時の位置取得と集計処理を制限</string>
   <string name="chatgpt_background_guard_detail">画面をすべて閉じた後の新しい位置取得を抑え、集計ジョブと送信予約を制限します。リモートセッションのサービスは停止しません。</string>
-  <string name="raincord_block_logcat">logcatの起動と集計ジョブを停止</string>
-  <string name="raincord_block_logcat_detail">アプリによるlogcatの新規起動と一部の集計ジョブを停止します。診断ログを取得できなくなる場合があります。</string>
   <string name="speedtest_bg_reports">バックグラウンドレポートと集計ジョブを停止</string>
   <string name="speedtest_bg_reports_detail">予約済みのレポートや集計ジョブを取り消し、新しい予約も停止します。関連アラームは6時間後以降に延ばします。</string>
   <string name="reddit_background_guard">非表示時の起床と集計ジョブを制限</string>

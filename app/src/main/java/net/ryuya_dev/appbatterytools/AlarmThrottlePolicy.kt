@@ -11,7 +11,6 @@ internal object AlarmThrottlePolicy {
         THREADS,
         INSTAGRAM,
         HEALTH,
-        KWGT,
         TRANSPORT,
         SPEEDTEST,
         BACKGROUND,
@@ -107,21 +106,11 @@ internal object AlarmThrottlePolicy {
                         return Allow
                     SIX_HOURS
                 }
-                Group.TRANSPORT,
-                Group.KWGT,
+                Group.TRANSPORT -> if (transport) SIX_HOURS else return Allow
                 Group.BACKGROUND -> {
-                    if (group != Group.BACKGROUND && transport) SIX_HOURS
-                    else {
-                        // メタデータがなくても変更できるのは、明示した全般ルールの起床予約だけ。
-                        if (
-                            group == Group.TRANSPORT ||
-                                startedActivities != 0 ||
-                                quietType == type ||
-                                (group == Group.KWGT && interactive)
-                        )
-                            return Allow
-                        0L
-                    }
+                    // メタデータがなくても変更できるのは、非表示時の起床予約だけ。
+                    if (startedActivities != 0 || quietType == type) return Allow
+                    0L
                 }
             }
         val newType = if (quiet) quietType else type

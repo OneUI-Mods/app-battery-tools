@@ -4,7 +4,7 @@ Installation requires an `arm64-v8a` device running Android 15 (API 35) or later
 
 [日本語](README.md) · [English](README.en.md)
 
-A Vector / Xposed module that reduces unnecessary battery and memory use in selected apps. App Battery Tools v0.9.18 supports Android 15 through 17 (targetSdk 37) with libxposed API 102.
+A Vector / Xposed module that reduces unnecessary battery and memory use in selected apps. App Battery Tools v0.9.19 supports Android 15 through 17 (targetSdk 37) with libxposed API 102.
 
 You can install or update the stable release through [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) or [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest).
 
@@ -42,12 +42,10 @@ Hook initialization that needs settings or cached discovery results waits for th
 | MicroG (Morphe) | Schedule heartbeats at least 15 minutes ahead and retries at least 5 minutes ahead. Suppress screen-off wakeups. Reconnection and notifications may be delayed |
 | Threads and Instagram | Delay diagnostic uploads by at least 6 hours and block reporting jobs. On Instagram, limit repeat reservations for the same background fetch job to once every 2 hours |
 | Samsung Health | Prevent selected reports and sync alarms from waking the device and defer them for at least 4 hours with the screen off. Block reporting jobs. Step sensors and manual sync are outside the filter |
-| KWGT | Limit background wakeups with the screen off and restrict analytics. Widget updates may be delayed |
 | ChatGPT | Suppress new location requests with all activities stopped and limit reporting. Remote session services stay running |
-| Raincord | Block new logcat processes and selected analytics jobs. Diagnostic logs may be unavailable |
 | Speedtest | Cancel scheduled background reports and analytics jobs, prevent new reservations, and delay related alarms by at least 6 hours |
 | Reddit and X (Twitter) | Reduce background alarm wakeups and block reporting jobs. X also limits repeat reservations for the same job to once every 30 minutes when hidden or with the screen off |
-| Background GPU & native heap trim (LINE, Threads, Instagram, Samsung Health, KWGT, ChatGPT, Raincord, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Settings, MacroDroid, Samsung Email) | Free unreleased GPU textures, glyph caches, hidden rendering contexts, and free Scudo native heap 1.5 seconds after all windows leave the screen (Google also handles hidden overlay windows) |
+| Background GPU & native heap trim (LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Settings, MacroDroid, Samsung Email) | Free unreleased GPU textures, glyph caches, hidden rendering contexts, and free Scudo native heap 1.5 seconds after all windows leave the screen (Google also handles hidden overlay windows) |
 
 To avoid conflicting with Govee's startup protection, preparation begins only after the app finishes startup. Discovery already started before that point is affected from its next registration.
 
@@ -59,9 +57,9 @@ The Weathernews correction takes effect on sensor-setting changes after hooks lo
 
 Background GPU and native heap trimming runs only when all windows of the target app are hidden. Background audio, Picture-in-Picture, notifications, and app state remain untouched. The 1.5-second delay allows cleanup to complete before Samsung's background freezer suspends the process.
 
-The 11 apps from Otora Monitor through X use Android framework APIs and skip app code analysis. Where available, GPU trimming has a separate switch. Blocking jobs also cancels matching pending jobs. Turning the switch off cannot restore canceled jobs. If updates or sync are delayed, disable the affected option and restart the app.
+The nine apps from Otora Monitor through X use Android framework APIs and skip app code analysis. Where available, GPU trimming has a separate switch. Blocking jobs also cancels matching pending jobs. Turning the switch off cannot restore canceled jobs. If updates or sync are delayed, disable the affected option and restart the app.
 
-KWGT and Raincord have had compatibility issues with Xposed environments. If either app fails to start, remove it from the module scope in Vector.
+**Upgrading from v0.9.18** — We removed KWGT and Raincord to prevent startup crashes. If either app is still selected in Vector, uncheck it in the App Battery Tools scope.
 
 LANDrop releases resources only after confirming shutdown of the engine owned by that screen, never during background transfer or discovery. The Continuity Service correction lets the original stop request run to completion.
 

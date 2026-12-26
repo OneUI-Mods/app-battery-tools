@@ -50,9 +50,7 @@ object Targets {
     const val THREADS = "com.instagram.barcelona"
     const val INSTAGRAM = "com.instagram.android"
     const val SHEALTH = "com.sec.android.app.shealth"
-    const val KWGT = "org.kustom.widget"
     const val CHATGPT = "com.openai.chatgpt"
-    const val RAINCORD = "dev.raincord.app"
     const val SPEEDTEST = "org.zwanoo.android.speedtest"
     const val REDDIT = "com.reddit.frontpage"
     const val TWITTER = "com.twitter.android"
@@ -262,25 +260,11 @@ object Targets {
                 "shealth_bg_gpu_trim",
             ),
             frameworkTarget(
-                KWGT,
-                "KWGT",
-                R.string.kustom_screen_off_throttle_detail,
-                Option("kustom_screen_off_throttle", R.string.kustom_screen_off_throttle),
-                "kustom_bg_gpu_trim",
-            ),
-            frameworkTarget(
                 CHATGPT,
                 "ChatGPT",
                 R.string.chatgpt_background_guard_detail,
                 Option("chatgpt_background_guard", R.string.chatgpt_background_guard),
                 "chatgpt_bg_gpu_trim",
-            ),
-            frameworkTarget(
-                RAINCORD,
-                "Raincord",
-                R.string.raincord_block_logcat_detail,
-                Option("raincord_block_logcat", R.string.raincord_block_logcat),
-                "raincord_bg_gpu_trim",
             ),
             frameworkTarget(
                 SPEEDTEST,
