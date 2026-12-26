@@ -122,6 +122,8 @@ object Targets {
                     Option("windows_connections", R.string.windows_connections),
                     Option("windows_nano_lifecycle", R.string.windows_nano_lifecycle),
                     Option("windows_telemetry_jobs", R.string.windows_telemetry_jobs),
+                    Option("windows_two_phone_cache", R.string.windows_two_phone_cache),
+                    Option("windows_media_rescan_throttle", R.string.windows_media_rescan_throttle),
                 ),
             ),
             Target(

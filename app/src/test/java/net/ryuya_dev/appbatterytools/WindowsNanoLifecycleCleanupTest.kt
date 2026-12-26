@@ -13,8 +13,11 @@ import org.junit.Test
 class WindowsNanoLifecycleCleanupTest {
     private val errors = ConcurrentLinkedQueue<Throwable>()
     private val changes = AtomicInteger()
+    private val servers = ConcurrentLinkedQueue<Pair<Any, Thread>>()
     private val cleanup =
-        WindowsNanoLifecycleCleanup({ errors.add(it) }, { changes.incrementAndGet() })
+        WindowsNanoLifecycleCleanup({ errors.add(it) }, { changes.incrementAndGet() }) {
+            servers.add(it to Thread.currentThread())
+        }
     private val calls = ConcurrentLinkedQueue<Pair<Any, Thread>>()
     private val close: (Any) -> Unit = { calls.add(it to Thread.currentThread()) }
 
@@ -26,6 +29,168 @@ class WindowsNanoLifecycleCleanupTest {
     }
 
     @After fun retire() = cleanup.retire()
+
+    @Test
+    fun disconnectReleasesOnlyTheAssociatedServerAfterTheCallback() {
+        val first = listOf(1)
+        val second = listOf(1)
+        val firstServer = listOf(2)
+        val secondServer = listOf(2)
+        cleanup.associateServer(first, firstServer)
+        cleanup.associateServer(second, secondServer)
+        cleanup.explicit(first, false) { CompletableFuture.completedFuture(null) }
+        assertFalse(cleanup.idle())
+        cleanup.onClosed(first, close) {
+            assertTrue(servers.isEmpty())
+            assertTrue(calls.isEmpty())
+        }
+        cleanup.onClosed(first, close) {}
+        drain()
+        assertSame(first, calls.single().first)
+        assertSame(firstServer, servers.single().first)
+        assertSame(calls.single().second, servers.single().second)
+        assertNotSame(Thread.currentThread(), servers.single().second)
+        assertEquals(2, changes.get())
+
+        cleanup.onClosed(second, close) {}
+        drain()
+        assertEquals(2, servers.size)
+        assertSame(secondServer, servers.last().first)
+    }
+
+    @Test
+    fun lateClientDisconnectDoesNotReleaseTheActiveClientsServer() {
+        val active = Any()
+        val late = Any()
+        val server = Any()
+        cleanup.associateServer(active, server)
+        cleanup.associateServer(late, server)
+        cleanup.onClosed(late, close) {}
+        drain()
+        assertTrue(servers.isEmpty())
+        cleanup.onClosed(active, close) {}
+        drain()
+        assertSame(server, servers.single().first)
+    }
+
+    @Test
+    fun nativeClientCloseWithoutNotificationReleasesServerOnceOnWorker() {
+        val client = Any()
+        val server = Any()
+        cleanup.associateServer(client, server)
+        repeat(2) {
+            cleanup.explicit(client, false) {
+                cleanup.nativeClose(client, close) {
+                    assertTrue(servers.isEmpty())
+                    close(client)
+                }
+            }
+        }
+        drain()
+        assertSame(Thread.currentThread(), calls.single().second)
+        assertSame(server, servers.single().first)
+        assertNotSame(Thread.currentThread(), servers.single().second)
+        assertEquals(1, changes.get())
+    }
+
+    @Test
+    fun directNativeCloseOfAssociatedClientHandlesSynchronousNotification() {
+        val client = Any()
+        val server = Any()
+        cleanup.associateServer(client, server)
+        cleanup.nativeClose(client, close) {
+            close(client)
+            cleanup.onClosed(client, close) {}
+        }
+        cleanup.onClosed(client, close) {}
+        drain()
+        assertSame(client, calls.single().first)
+        assertSame(server, servers.single().first)
+        assertNotSame(Thread.currentThread(), servers.single().second)
+    }
+
+    @Test
+    fun failedNativeCloseWaitsForActualDisconnection() {
+        val client = Any()
+        val server = Any()
+        cleanup.associateServer(client, server)
+        assertThrows(IllegalStateException::class.java) {
+            cleanup.explicit(client, false) {
+                cleanup.nativeClose(client, close) { error("終了失敗") }
+            }
+        }
+        drain()
+        assertTrue(servers.isEmpty())
+        cleanup.onClosed(client, close) {}
+        drain()
+        assertSame(server, servers.single().first)
+    }
+
+    @Test
+    fun workerPassesThroughHookedNativeMethodsOnlyOncePerHandle() {
+        lateinit var lifecycle: WindowsNanoLifecycleCleanup
+        val throughHook: (Any) -> Unit = { handle ->
+            lifecycle.nativeClose(handle, close) { close(handle) }
+        }
+        lifecycle = WindowsNanoLifecycleCleanup({ errors.add(it) }, {}, throughHook)
+        val client = Any()
+        val server = Any()
+        try {
+            lifecycle.associateServer(client, server)
+            lifecycle.onClosed(client, throughHook) {}
+            val done = CountDownLatch(1)
+            lifecycle.submit { done.countDown() }
+            assertTrue(done.await(3, TimeUnit.SECONDS))
+            lifecycle.associateServer(client, server)
+            throughHook(client)
+            throughHook(server)
+            assertTrue(errors.toString(), errors.isEmpty())
+            assertEquals(listOf(client, server), calls.map { it.first })
+            assertTrue(calls.all { it.second !== Thread.currentThread() })
+        } finally {
+            lifecycle.retire()
+        }
+    }
+
+    @Test
+    fun serverAlreadyStoppedByHostIsNotClosedAgainEvenForLateClient() {
+        val server = Any()
+        val client = Any()
+        cleanup.associateServer(client, server)
+        cleanup.explicit(server, true) {
+            cleanup.onClosed(server, close) {}
+            cleanup.nativeClose(server, close) { close(server) }
+        }
+        cleanup.onClosed(client, close) {}
+        val late = Any()
+        cleanup.associateServer(late, server)
+        cleanup.closeLater(late, close)
+        drain()
+        assertTrue(servers.isEmpty())
+        assertEquals(3, calls.size)
+        assertSame(Thread.currentThread(), calls.single { it.first === server }.second)
+    }
+
+    @Test
+    fun serverQueuedByDisconnectIsNotClosedAgainByHost() {
+        val server = Any()
+        val client = Any()
+        cleanup.associateServer(client, server)
+        val gate = CountDownLatch(1)
+        cleanup.submit { check(gate.await(3, TimeUnit.SECONDS)) }
+        try {
+            cleanup.onClosed(client, close) {}
+            cleanup.explicit(server, true) {
+                cleanup.onClosed(server, close) {}
+                cleanup.nativeClose(server, close) { close(server) }
+            }
+        } finally {
+            gate.countDown()
+        }
+        drain()
+        assertSame(client, calls.single().first)
+        assertSame(server, servers.single().first)
+    }
 
     @Test
     fun nativeCallbacksCloseOnOneDaemonEvenForEqualHandles() {
@@ -44,6 +209,7 @@ class WindowsNanoLifecycleCleanupTest {
         assertTrue(worker.isDaemon)
         assertEquals("WindowsNanoClose", worker.name)
         assertEquals(2, changes.get())
+        assertTrue(servers.isEmpty())
     }
 
     @Test

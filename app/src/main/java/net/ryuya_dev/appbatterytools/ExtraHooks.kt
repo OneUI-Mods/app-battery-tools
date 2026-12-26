@@ -1,12 +1,28 @@
 package net.ryuya_dev.appbatterytools
 
 import android.app.Application
+import android.content.Context
+import android.media.MediaScannerConnection
 import android.net.wifi.WifiManager
 import android.os.Bundle
+import android.os.Environment
+import android.os.SystemClock
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicInteger
 import org.luckypray.dexkit.wrap.DexField
 import org.luckypray.dexkit.wrap.DexMethod
+
+/** スキャンを省いた場合もホストの完了待ちを解き、実行中のタスクから外せるようにする。 */
+internal fun MediaRescanThrottlePolicy.completeIfThrottled(
+    paths: Array<String>,
+    rootPath: String,
+    nowMs: Long,
+    callback: MediaScannerConnection.OnScanCompletedListener?,
+): Boolean {
+    if (!shouldThrottle(paths, rootPath, nowMs)) return false
+    runCatching { callback?.onScanCompleted(paths[0], null) }.getOrNull()
+    return true
+}
 
 internal class ExtraHooks(
     private val module: BatteryHookSession,
@@ -30,7 +46,7 @@ internal class ExtraHooks(
             .apply { isAccessible = true }
 
     private fun changed() {
-        // イコライザーの計算結果は毎秒再利用され得るため、初回だけ報告する。
+        // キャッシュが短時間に何度も使われても、初回だけ報告する。
         if (actions.incrementAndGet() == 1) report("active", null, 1)
     }
 
@@ -72,6 +88,19 @@ internal class ExtraHooks(
                                 .install()
                         } else null
                     if (config.getBoolean("windows_connections")) windowsClients(config, nano)
+                    if (
+                        config.getBoolean("windows_two_phone_cache") &&
+                            config.getString("two_phone_mode") != null
+                    ) {
+                        val cache = TimedBooleanCache()
+                        module.hook(method(config, "two_phone_mode")).interceptUntilRetirement {
+                            chain ->
+                            cache.getOrCompute(SystemClock.elapsedRealtime(), ::changed) {
+                                chain.proceed() as Boolean
+                            }
+                        }
+                    }
+                    if (config.getBoolean("windows_media_rescan_throttle")) windowsMediaRescan()
                     if (config.getBoolean("windows_telemetry_jobs")) {
                         BackgroundJobFilterHooks(
                                 module,
@@ -184,6 +213,40 @@ internal class ExtraHooks(
                 if (released && nano == null) changed()
             }
             result
+        }
+    }
+
+    private fun windowsMediaRescan() {
+        val policy = MediaRescanThrottlePolicy()
+        // 実ファイルにはアクセスせず、現在のユーザーのルートと照合する。
+        @Suppress("DEPRECATION")
+        val rootPath = Environment.getExternalStorageDirectory().absolutePath
+        val scan =
+            MediaScannerConnection::class
+                .java
+                .getMethod(
+                    "scanFile",
+                    Context::class.java,
+                    Array<String>::class.java,
+                    Array<String>::class.java,
+                    MediaScannerConnection.OnScanCompletedListener::class.java,
+                )
+        module.hook(scan).interceptUntilRetirement { chain ->
+            @Suppress("UNCHECKED_CAST")
+            val paths =
+                chain.args[1] as? Array<String> ?: return@interceptUntilRetirement chain.proceed()
+            val callback = chain.args[3] as? MediaScannerConnection.OnScanCompletedListener
+            if (
+                !policy.completeIfThrottled(
+                    paths,
+                    rootPath,
+                    SystemClock.elapsedRealtime(),
+                    callback,
+                )
+            )
+                return@interceptUntilRetirement chain.proceed()
+            changed()
+            null
         }
     }
 

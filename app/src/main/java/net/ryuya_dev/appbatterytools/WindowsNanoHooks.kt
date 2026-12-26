@@ -14,7 +14,8 @@ internal class WindowsNanoHooks(
     private val failed: (Throwable) -> Unit,
     private val changed: () -> Unit,
 ) {
-    private val cleanup = WindowsNanoLifecycleCleanup(failed, changed)
+    private val connectClose = method("connect_close")
+    private val cleanup = WindowsNanoLifecycleCleanup(failed, changed) { connectClose.invoke(it) }
 
     private fun method(key: String) =
         DexMethod(checkNotNull(config.getString(key))).getMethodInstance(loader).apply {
@@ -30,12 +31,13 @@ internal class WindowsNanoHooks(
         module.beforeRetirement(cleanup::idle)
         module.onRetire(cleanup::retire)
         val client = field("client_adapter_client_field")
+        val serverConnect = field("server_connect_field")
         val connections = resolveConnections(client)
         adapter(
-            field("server_connect_field"),
+            serverConnect,
             method("server_adapter_on_closed"),
             method("server_adapter_close"),
-            method("connect_close"),
+            connectClose,
             method("connect_native_close"),
             server = true,
             connections,
@@ -49,6 +51,13 @@ internal class WindowsNanoHooks(
             server = false,
             connections,
         )
+        module.hook(method("opened")).interceptUntilRetirement { chain ->
+            // 引き渡し中に同期的に切断されても、対応するサーバーを見失わないよう先に登録する。
+            val server = serverConnect.get(chain.thisObject)
+            val incoming = chain.args[0]
+            if (incoming != null && server != null) cleanup.associateServer(incoming, server)
+            chain.proceed()
+        }
         connections?.install(module)
         return cleanup
     }

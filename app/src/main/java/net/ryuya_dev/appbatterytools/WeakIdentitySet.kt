@@ -5,6 +5,19 @@ import java.lang.ref.WeakReference
 
 /** 参照先を保持せずに同一インスタンスへの重複処理を防ぐ。 */
 internal class WeakIdentitySet {
+    private val entries = WeakIdentityMap<Unit>()
+
+    fun isEmpty() = !entries.anyValue { true }
+
+    fun add(value: Any) = entries.putIfAbsent(value, Unit)
+
+    operator fun contains(value: Any) = value in entries
+
+    fun remove(value: Any) = entries.remove(value) != null
+}
+
+/** キーだけを弱参照にする。値からもキーの実体を強く参照しないこと。 */
+internal class WeakIdentityMap<V : Any> {
     private class Key(value: Any, queue: ReferenceQueue<Any>? = null) :
         WeakReference<Any>(value, queue) {
         private val hash = System.identityHashCode(value)
@@ -19,31 +32,37 @@ internal class WeakIdentitySet {
     }
 
     private val queue = ReferenceQueue<Any>()
-    private val keys = HashSet<Key>()
+    private val entries = HashMap<Key, V>()
 
     private fun drain() {
         while (true) {
             val dead = queue.poll() ?: break
-            keys.remove(dead)
+            entries.remove(dead)
         }
     }
 
     @Synchronized
-    fun isEmpty(): Boolean {
+    fun anyValue(matches: (V) -> Boolean): Boolean {
         drain()
         // 弱参照のクリアからキュー投入までの間も判定できるようにする。
-        return keys.none { it.get() != null }
+        return entries.any { (key, value) -> key.get() != null && matches(value) }
     }
 
     @Synchronized
-    fun add(value: Any): Boolean {
+    fun putIfAbsent(key: Any, value: V): Boolean {
         drain()
-        return keys.add(Key(value, queue))
+        return entries.putIfAbsent(Key(key, queue), value) == null
     }
 
     @Synchronized
-    fun remove(value: Any): Boolean {
+    operator fun contains(key: Any): Boolean {
         drain()
-        return keys.remove(Key(value))
+        return entries.containsKey(Key(key))
+    }
+
+    @Synchronized
+    fun remove(key: Any): V? {
+        drain()
+        return entries.remove(Key(key))
     }
 }

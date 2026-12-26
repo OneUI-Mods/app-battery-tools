@@ -4,7 +4,7 @@ Installation requires an `arm64-v8a` device running Android 15 (API 35) or later
 
 [日本語](README.md) · [English](README.en.md)
 
-A Vector / Xposed module that reduces unnecessary battery and memory use in selected apps. App Battery Tools v0.9.20 supports Android 15 through 17 (targetSdk 37) with libxposed API 102.
+A Vector / Xposed module that reduces unnecessary battery and memory use in selected apps. App Battery Tools v0.9.21 supports Android 15 through 17 (targetSdk 37) with libxposed API 102.
 
 You can install or update the stable release through [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) or [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest).
 
@@ -21,7 +21,7 @@ Hook initialization that needs settings or cached discovery results waits for th
 | App or component | Independently switchable behavior |
 | --- | --- |
 | Samsung display adjustment | Let a dedicated waiting thread become idle after camera use, without relying on garbage collection |
-| Link to Windows | Share the beacon database, release clients arriving after a failed handoff, clean up disconnected sessions and unused connection candidates, and block diagnostic reporting jobs |
+| Link to Windows | Share the beacon database, release late clients after failed handoffs, free client and server resources after disconnect, clean up unused candidates, block diagnostic jobs, cache Two Phone mode status and limit full storage scans |
 | Keikyu App | Stop the two marketing SDK alarms that check permission changes and reschedule alarms |
 | Home Assistant | Request background updates every 5 minutes, at least 1 minute and 50 m apart. Batching may delay updates by up to 15 minutes. Zone events, high accuracy mode and one-time requests keep their settings. |
 | Govee Home | Stop BLE discovery while disconnected from Wi-Fi and resume it on reconnection |
@@ -54,7 +54,9 @@ To avoid conflicting with Govee's startup protection, preparation begins only af
 
 Enabling the Wi-Fi restriction for Govee or Sesame may prevent BLE device discovery, automatic unlocking, and similar functions while using mobile data alone. Existing Bluetooth connections are not disconnected. Discovery canceled by the app is not restarted when Wi-Fi returns.
 
-Active Link to Windows connections, notification synchronization, and file-transfer intervals are unchanged. EQ audio processing and liveness-check intervals are also unchanged. An ECOVACS lock is released only after its controller is confirmed to have stopped; closing a screen does not unconditionally terminate Matter connections.
+Link to Windows can reuse the Two Phone mode status for 60 seconds and limit full external storage scans to once every 30 minutes per process. Scans of individual files, subfolders or multiple paths always run as usual. Active connections, notification sync and file-transfer intervals are unchanged.
+
+EQ audio processing and liveness-check intervals are unchanged. An ECOVACS lock is released only after its controller is confirmed to have stopped. Closing a screen does not unconditionally terminate Matter connections.
 
 The Weathernews correction takes effect on sensor-setting changes after hooks load. It does not recover timers whose references have already been lost. Simeji's affected diagnostic SDK can no longer create new ANR reports; typing, conversion, themes, and Android's own crash handling are unchanged.
 
@@ -88,7 +90,7 @@ The module prevents its positioning service from running when **Receive area not
 2. Open **Status** in App Battery Tools and confirm that discovery has completed.
 3. Restart the target apps. An OS restart is not required.
 
-The **Apps** tab contains a master switch and app-specific switches. You can toggle each of the four Link to Windows options independently, as well as Simeji ANR polling and memory trim and the Dynamic Island options. Changes take effect after restarting the affected app.
+The **Apps** tab contains a master switch and app-specific switches. You can toggle each of the six Link to Windows options independently, as well as Simeji ANR polling and memory trim and the Dynamic Island options. Changes take effect after restarting the affected app.
 
 ### Crash protection (CrashGuard)
 

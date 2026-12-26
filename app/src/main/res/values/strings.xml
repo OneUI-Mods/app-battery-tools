@@ -46,9 +46,11 @@ Last cleanup: %3$d callbacks
   <string name="flag_unreviewed">Area setting model changed: start blocking awaits review; lifecycle cleanup remains available</string>
   <string name="windows_database">Reuse the same beacon database</string>
   <string name="windows_connections">Close clients arriving after a failed connection handoff</string>
-  <string name="windows_nano_lifecycle">Release disconnected sessions and unused connection candidates</string>
+  <string name="windows_nano_lifecycle">Release the client and server after disconnect and clean up unused connection candidates</string>
   <string name="windows_telemetry_jobs">Block diagnostic reporting jobs</string>
-  <string name="windows_telemetry_jobs_detail">You can block diagnostic data collection and uploads independently of database sharing and connection cleanup. Connections, device registration, device info sync, notification sync and file transfers are unaffected.</string>
+  <string name="windows_two_phone_cache">Reuse the Two Phone mode status for 60 seconds</string>
+  <string name="windows_media_rescan_throttle">Limit full external storage scans to once every 30 minutes</string>
+  <string name="windows_telemetry_jobs_detail">Choose each option separately. Changes to Two Phone mode may take up to 60 seconds to appear. Scans of individual files, subfolders or multiple paths run as usual. Active connections, notification sync and file transfers are unaffected.</string>
   <string name="keikyu_name">Keikyu App</string>
   <string name="keikyu_marketing_alarms">Stop periodic checks by the marketing SDK</string>
   <string name="keikyu_detail">Cancels only the two alarms that check permission changes and reschedule alarms. Train information, timetables, tickets and push notifications are unaffected.</string>

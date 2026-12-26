@@ -105,14 +105,25 @@ internal object ExtraDiscovery {
                     it.returnTypeName == "java.lang.Object" &&
                     !Modifier.isStatic(it.modifiers)
             }
-        return mapOf(
-            "contract" to "windows-resources",
-            "database" to database.descriptor,
-            "opened" to opened.descriptor,
-            "opened_future" to getter.descriptor,
-            "result_data" to data.descriptor,
-            "client_close" to close.descriptor,
-        ) + WindowsNanoDiscovery.explore(bridge, adapter, close)
+        // Samsung の SDK を含まない版や、候補を一意に絞れない版でも他の機能は利用できる。
+        val twoPhoneMode =
+            bridge
+                .findMethod { matcher { usingStrings(listOf("UserInfo@isTwoPhoneModeEnabled")) } }
+                .singleOrNull {
+                    Modifier.isStatic(it.modifiers) &&
+                        it.returnTypeName == "boolean" &&
+                        it.paramTypeNames == listOf("android.content.Context")
+                }
+        return buildMap {
+            put("contract", "windows-resources")
+            put("database", database.descriptor)
+            put("opened", opened.descriptor)
+            put("opened_future", getter.descriptor)
+            put("result_data", data.descriptor)
+            put("client_close", close.descriptor)
+            if (twoPhoneMode != null) put("two_phone_mode", twoPhoneMode.descriptor)
+            putAll(WindowsNanoDiscovery.explore(bridge, adapter, close))
+        }
     }
 
     private fun equalizer(bridge: DexKitBridge): Map<String, String?> {

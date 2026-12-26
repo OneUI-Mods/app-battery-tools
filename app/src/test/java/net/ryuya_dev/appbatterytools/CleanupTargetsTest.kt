@@ -45,7 +45,7 @@ class CleanupTargetsTest {
     }
 
     @Test
-    fun windowsKeepsDexKitAndIsDisabledOnlyWithAllFourOptionsOff() {
+    fun windowsKeepsDexKitAndIsDisabledOnlyWithAllOptionsOff() {
         val windows = checkNotNull(Targets.find(Targets.WINDOWS))
         assertEquals("windows-owned-resources-v2", windows.rule)
         assertFalse(windows.isFrameworkOnly)
@@ -55,6 +55,8 @@ class CleanupTargetsTest {
                 "windows_connections",
                 "windows_nano_lifecycle",
                 "windows_telemetry_jobs",
+                "windows_two_phone_cache",
+                "windows_media_rescan_throttle",
             )
         assertEquals(keys, windows.options.map { it.key })
         assertTrue(Targets.optionKeys.containsAll(keys))

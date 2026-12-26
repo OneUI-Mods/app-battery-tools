@@ -47,9 +47,11 @@
   <string name="flag_unreviewed">設定方式が未検証の版です。開始抑止は適用待ちで、サービス終了時の解除のみ対応します。</string>
   <string name="windows_database">同じビーコン用データベースを共有する</string>
   <string name="windows_connections">接続の受け渡し失敗後に到着した通信を解放する</string>
-  <string name="windows_nano_lifecycle">切断済みの通信と選ばれなかった接続候補を解放する</string>
+  <string name="windows_nano_lifecycle">切断後にクライアントとサーバーを解放し、未使用の接続候補を整理する</string>
   <string name="windows_telemetry_jobs">診断データの集計・送信ジョブを停止</string>
-  <string name="windows_telemetry_jobs_detail">ビーコン用DBの共有や不要になった通信資源の解放とは別に、診断データの集計・送信を停止できます。接続、端末の登録・情報同期、通知同期、ファイル転送は対象外です。</string>
+  <string name="windows_two_phone_cache">ツーフォンモードの判定結果を60秒間再利用する</string>
+  <string name="windows_media_rescan_throttle">外部ストレージ全体のスキャンを30分に1回までにする</string>
+  <string name="windows_telemetry_jobs_detail">各項目は個別に設定できます。ツーフォンモードの変更が反映されるまで最大60秒かかります。個別ファイル、サブフォルダー、複数パスのスキャンや、接続中の通信、通知同期、ファイル転送は制限しません。</string>
   <string name="keikyu_name">京急アプリ</string>
   <string name="keikyu_marketing_alarms">マーケティングSDKの定期チェックを止める</string>
   <string name="keikyu_detail">権限変更の確認とアラームの再登録に使う2種類のアラームだけを解除します。運行情報、時刻表、チケット、プッシュ通知の処理は変更しません。</string>

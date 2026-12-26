@@ -52,7 +52,9 @@ class WindowsConnectionCleanupTest {
     }
 
     private val errors = ConcurrentLinkedQueue<Throwable>()
-    private val cleanup = WindowsNanoLifecycleCleanup({ errors.add(it) }, {})
+    private val closedServers = ConcurrentLinkedQueue<Any>()
+    private val cleanup =
+        WindowsNanoLifecycleCleanup({ errors.add(it) }, {}) { closedServers.add(it) }
     private val owner = Owner()
     private val methods =
         mapOf(
@@ -188,6 +190,7 @@ class WindowsConnectionCleanupTest {
         val old = Candidate("wifi")
         val handle = Handle()
         old.beforeStop = {
+            cleanup.associateServer(handle.client, old.server.connect)
             old.server.opened.complete(OpenResult(handle.client))
             old.handle = handle
             assertTrue(connections.protectServer(old.server.connect))
@@ -200,11 +203,15 @@ class WindowsConnectionCleanupTest {
         register(Candidate("wifi"))
         drain()
         assertEquals(0, handle.closes)
+        assertTrue(closedServers.isEmpty())
         old.beforeStop = null
         owner.winner.complete(Handle())
         connections.afterConnected(owner, old, owner, handle)
         drain()
         assertEquals(1, handle.closes)
+        cleanup.onClosed(handle.client, {}) {}
+        drain()
+        assertSame(old.server.connect, closedServers.single())
     }
 
     @Test
