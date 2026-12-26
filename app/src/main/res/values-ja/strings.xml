@@ -50,8 +50,9 @@
   <string name="windows_nano_lifecycle">切断後にクライアントとサーバーを解放し、未使用の接続候補を整理する</string>
   <string name="windows_telemetry_jobs">診断データの集計・送信ジョブを停止</string>
   <string name="windows_two_phone_cache">ツーフォンモードの判定結果を60秒間再利用する</string>
+  <string name="windows_capability_cache">Samsung MDXの機能判定の結果を10分間再利用する</string>
   <string name="windows_media_rescan_throttle">外部ストレージ全体のスキャンを30分に1回までにする</string>
-  <string name="windows_telemetry_jobs_detail">各項目は個別に設定できます。ツーフォンモードの変更が反映されるまで最大60秒かかります。個別ファイル、サブフォルダー、複数パスのスキャンや、接続中の通信、通知同期、ファイル転送は制限しません。</string>
+  <string name="windows_telemetry_jobs_detail">各項目は個別に設定できます。設定変更の反映には、ツーフォンモードで最大60秒、Samsung MDXの機能判定で最大10分かかります。個別ファイル、サブフォルダー、複数パスのスキャンや、接続中の通信、通知同期、ファイル転送は制限しません。</string>
   <string name="keikyu_name">京急アプリ</string>
   <string name="keikyu_marketing_alarms">マーケティングSDKの定期チェックを止める</string>
   <string name="keikyu_detail">権限変更の確認とアラームの再登録に使う2種類のアラームだけを解除します。運行情報、時刻表、チケット、プッシュ通知の処理は変更しません。</string>

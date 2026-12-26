@@ -3,6 +3,7 @@ package net.ryuya_dev.appbatterytools
 import android.app.Application
 import android.content.Context
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.os.Environment
@@ -11,6 +12,16 @@ import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicInteger
 import org.luckypray.dexkit.wrap.DexField
 import org.luckypray.dexkit.wrap.DexMethod
+
+/** 更新画面の表示など、同じヘルパーを経由する操作は再利用しない。 */
+internal fun isCacheableCapabilityCall(
+    uriString: String?,
+    method: String?,
+    hasExtras: Boolean,
+): Boolean =
+    uriString == "content://com.samsung.android.mdx.windowslink.Capability.Provider" &&
+        method?.startsWith("capability_") == true &&
+        !hasExtras
 
 /** スキャンを省いた場合もホストの完了待ちを解き、実行中のタスクから外せるようにする。 */
 internal fun MediaRescanThrottlePolicy.completeIfThrottled(
@@ -99,6 +110,12 @@ internal class ExtraHooks(
                                 chain.proceed() as Boolean
                             }
                         }
+                    }
+                    if (
+                        config.getBoolean("windows_capability_cache") &&
+                            config.getString("capability_send_command") != null
+                    ) {
+                        windowsCapabilityCache(config)
                     }
                     if (config.getBoolean("windows_media_rescan_throttle")) windowsMediaRescan()
                     if (config.getBoolean("windows_telemetry_jobs")) {
@@ -213,6 +230,24 @@ internal class ExtraHooks(
                 if (released && nano == null) changed()
             }
             result
+        }
+    }
+
+    private fun windowsCapabilityCache(config: Bundle) {
+        val cache = TimedKeyedCache<String, Bundle>()
+        module.hook(method(config, "capability_send_command")).interceptUntilRetirement { chain ->
+            val uri = (chain.args[0] as? Uri)?.toString()
+            val command =
+                chain.args[2] as? String ?: return@interceptUntilRetirement chain.proceed()
+            if (!isCacheableCapabilityCall(uri, command, hasExtras = chain.args[3] != null))
+                return@interceptUntilRetirement chain.proceed()
+
+            // 提供元と呼び出し元のどちらにもキャッシュ内の Bundle を共有しない。
+            val result =
+                cache.getOrCompute(command, SystemClock.elapsedRealtime(), ::changed) {
+                    (chain.proceed() as? Bundle)?.let(::Bundle)
+                }
+            result?.let(::Bundle)
         }
     }
 

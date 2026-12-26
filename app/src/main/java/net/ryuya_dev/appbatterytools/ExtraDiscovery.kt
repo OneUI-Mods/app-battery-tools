@@ -114,6 +114,24 @@ internal object ExtraDiscovery {
                         it.returnTypeName == "boolean" &&
                         it.paramTypeNames == listOf("android.content.Context")
                 }
+        val capabilitySendCommand =
+            bridge
+                .findMethod {
+                    matcher {
+                        usingStrings(listOf("CompatibilityContentProviderHelper", "packageName = "))
+                    }
+                }
+                .singleOrNull {
+                    Modifier.isStatic(it.modifiers) &&
+                        it.returnTypeName == "android.os.Bundle" &&
+                        it.paramTypeNames ==
+                            listOf(
+                                "android.net.Uri",
+                                "android.content.Context",
+                                "java.lang.String",
+                                "android.os.Bundle",
+                            )
+                }
         return buildMap {
             put("contract", "windows-resources")
             put("database", database.descriptor)
@@ -122,6 +140,8 @@ internal object ExtraDiscovery {
             put("result_data", data.descriptor)
             put("client_close", close.descriptor)
             if (twoPhoneMode != null) put("two_phone_mode", twoPhoneMode.descriptor)
+            if (capabilitySendCommand != null)
+                put("capability_send_command", capabilitySendCommand.descriptor)
             putAll(WindowsNanoDiscovery.explore(bridge, adapter, close))
         }
     }

@@ -56,6 +56,7 @@ class CleanupTargetsTest {
                 "windows_nano_lifecycle",
                 "windows_telemetry_jobs",
                 "windows_two_phone_cache",
+                "windows_capability_cache",
                 "windows_media_rescan_throttle",
             )
         assertEquals(keys, windows.options.map { it.key })
