@@ -74,11 +74,13 @@ internal object AlarmThrottlePolicy {
             when (group) {
                 Group.MICROG -> {
                     quiet = !interactive
+                    val heartbeatDelayMs = if (interactive) 900_000L else 1_800_000L
+                    val reconnectDelayMs = if (interactive) 300_000L else 900_000L
                     when {
-                        action == HEARTBEAT -> 900_000L
-                        action == RECONNECT -> 300_000L
-                        name == "McsService" -> 900_000L
-                        name == "TriggerReceiver" -> 300_000L
+                        action == HEARTBEAT -> heartbeatDelayMs
+                        action == RECONNECT -> reconnectDelayMs
+                        name == "McsService" -> heartbeatDelayMs
+                        name == "TriggerReceiver" -> reconnectDelayMs
                         else -> return Allow
                     }
                 }

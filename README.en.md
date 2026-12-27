@@ -4,7 +4,7 @@ Installation requires an `arm64-v8a` device running Android 15 (API 35) or later
 
 [日本語](README.md) · [English](README.en.md)
 
-A Vector / Xposed module that reduces unnecessary battery and memory use in selected apps. App Battery Tools v0.9.23 supports Android 15 through 17 (targetSdk 37) with libxposed API 102.
+A Vector / Xposed module that reduces unnecessary battery and memory use in selected apps. App Battery Tools v0.9.24 supports Android 15 through 17 (targetSdk 37) with libxposed API 102.
 
 You can install or update the stable release through [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) or [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest).
 
@@ -40,7 +40,7 @@ Hook initialization that needs settings or cached discovery results waits for th
 | Digi Police | Suppress unnecessary positioning-service starts while area notifications are off, and release the service's receivers on shutdown |
 | LINE | Block log uploads, usage reports and periodic updates for free trials and suggestions. Call and message alarms, chat backups, search indexing and encryption key checks are unaffected |
 | Otora Monitor | Reuse the media session list for up to 60 seconds with the screen off, 15 seconds when idle or 2 seconds during playback. Session changes invalidate the cache immediately |
-| MicroG (Morphe) | Schedule heartbeats at least 15 minutes ahead and retries at least 5 minutes ahead. Suppress screen-off wakeups. Reconnection and notifications may be delayed |
+| MicroG (Morphe) | With the screen on, schedule heartbeats at least 15 minutes ahead and retries at least 5 minutes ahead. With the screen off, increase those minimums to 30 and 15 minutes respectively and suppress wakeups. Reconnection and notifications may be delayed |
 | Threads and Instagram | Delay diagnostic uploads by at least 6 hours and block reporting jobs. On Instagram, also block Reels prefetching and selected periodic push checks, and limit rescheduling of the same background fetch to once every 2 hours |
 | Samsung Health | Prevent selected report and sync alarms from waking the device and defer them for at least 4 hours with the screen off. Block log processing, hydration suggestions, home reports and food and water badge updates. Step counting and health data sync jobs remain enabled |
 | ChatGPT | Suppress new location requests with all activities stopped and limit reporting. Remote session services stay running |

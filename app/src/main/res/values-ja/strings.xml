@@ -103,7 +103,7 @@
   <string name="otora_media_session_cache">メディアセッション一覧を一時保存</string>
   <string name="otora_media_session_cache_detail">消灯中は最長60秒、点灯中は停止時15秒、再生時2秒まで一覧を再利用します。セッションの変更通知を受けるとすぐに更新対象にします。</string>
   <string name="microg_mcs_heartbeat">接続確認と再接続の間隔を延ばす</string>
-  <string name="microg_mcs_heartbeat_detail">接続確認は15分後、再接続は5分後以降に予約し、消灯中は端末を起こしません。再接続や通知が遅れる場合があります。</string>
+  <string name="microg_mcs_heartbeat_detail">画面点灯中は接続確認を15分後以降、再接続を5分後以降に予約します。消灯中は接続確認を30分後以降、再接続を15分後以降に予約し、端末を起こしません。再接続や通知が遅れる場合があります。</string>
   <string name="barcelona_telemetry_alarms">診断データの送信と関連ジョブを制限</string>
   <string name="barcelona_telemetry_alarms_detail">対象のアップロード予約を6時間後以降に延ばし、端末を起こさないようにします。関連する集計ジョブも停止します。</string>
   <string name="instagram_telemetry_alarms">診断データの送信とバックグラウンド更新を制限</string>

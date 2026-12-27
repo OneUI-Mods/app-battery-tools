@@ -102,7 +102,7 @@ Hook: %2$s
   <string name="otora_media_session_cache">Reuse the active media session list</string>
   <string name="otora_media_session_cache_detail">Reuses results for up to 60 seconds with the screen off, 15 seconds when idle, or 2 seconds during playback. A session change clears the cache immediately.</string>
   <string name="microg_mcs_heartbeat">Space out connection checks and retries</string>
-  <string name="microg_mcs_heartbeat_detail">Schedules heartbeats at least 15 minutes ahead and retries at least 5 minutes ahead. These alarms will not wake the device with the screen off. Reconnection and notifications may be delayed.</string>
+  <string name="microg_mcs_heartbeat_detail">With the screen on, schedules heartbeats at least 15 minutes ahead and retries at least 5 minutes ahead. With the screen off, these minimums increase to 30 and 15 minutes respectively, and the alarms do not wake the device. Reconnection and notifications may be delayed.</string>
   <string name="barcelona_telemetry_alarms">Limit diagnostic uploads and jobs</string>
   <string name="barcelona_telemetry_alarms_detail">Delays selected upload alarms by at least 6 hours without waking the device and blocks related reporting jobs.</string>
   <string name="instagram_telemetry_alarms">Limit diagnostic uploads and background refresh</string>

@@ -7,6 +7,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AlarmThrottlePolicyTest {
+    private val heartbeat = "org.microg.gms.gcm.mcs.HEARTBEAT"
+    private val reconnect = "org.microg.gms.gcm.RECONNECT"
     private val transport = "com.example.AlarmManagerSchedulerBroadcastReceiver"
 
     private fun decide(
@@ -32,22 +34,53 @@ class AlarmThrottlePolicyTest {
         )
 
     @Test
-    fun microgSelectsTheCorrectClockAndKeepsInteractiveWakeups() {
-        val heartbeat = "org.microg.gms.gcm.mcs.HEARTBEAT"
-        val reconnect = "org.microg.gms.gcm.RECONNECT"
-        assertEquals(Rewrite(1, 1_900_000, true), decide(Group.MICROG, heartbeat, type = 0))
-        assertEquals(Rewrite(3, 900_100, true), decide(Group.MICROG, component = "gcm.McsService"))
-        assertEquals(Rewrite(3, 300_100, true), decide(Group.MICROG, reconnect))
+    fun microgExtendsDelaysAndSuppressesWakeupsWithScreenOff() {
+        assertEquals(Rewrite(1, 2_800_000, true), decide(Group.MICROG, heartbeat, type = 0))
         assertEquals(
-            Rewrite(1, 1_300_000, false),
+            Rewrite(3, 1_800_100, true),
+            decide(Group.MICROG, component = "gcm.McsService"),
+        )
+        assertEquals(Rewrite(3, 900_100, true), decide(Group.MICROG, reconnect))
+        assertEquals(
+            Rewrite(1, 1_900_000, false),
             decide(Group.MICROG, component = "gcm.TriggerReceiver", type = 1, idle = false),
         )
+    }
+
+    @Test
+    fun microgKeepsShorterDelaysAndWakeupsWithScreenOn() {
         assertEquals(Rewrite(2, 900_100, false), decide(Group.MICROG, heartbeat, on = true))
-        assertEquals(Allow, decide(Group.MICROG, heartbeat, at = 900_100, on = true))
         assertEquals(
-            Rewrite(3, 2_000_000, false),
-            decide(Group.MICROG, reconnect, at = 2_000_000, idle = false),
+            Rewrite(0, 1_900_000, false),
+            decide(Group.MICROG, component = "gcm.McsService", type = 0, on = true),
         )
+        assertEquals(Rewrite(2, 300_100, false), decide(Group.MICROG, reconnect, on = true))
+        assertEquals(
+            Rewrite(0, 1_300_000, false),
+            decide(Group.MICROG, component = "gcm.TriggerReceiver", type = 0, on = true),
+        )
+    }
+
+    @Test
+    fun microgNeverShortensExistingAlarms() {
+        assertEquals(Allow, decide(Group.MICROG, heartbeat, at = 900_100, on = true))
+        for (action in listOf(heartbeat, reconnect)) {
+            assertEquals(Allow, decide(Group.MICROG, action, at = 2_000_000, on = true))
+            assertEquals(Rewrite(3, 2_000_000, true), decide(Group.MICROG, action, at = 2_000_000))
+            assertEquals(
+                Rewrite(3, 2_000_000, false),
+                decide(Group.MICROG, action, at = 2_000_000, idle = false),
+            )
+            assertEquals(
+                Allow,
+                decide(Group.MICROG, action, type = 3, at = 2_000_000, idle = false),
+            )
+        }
+    }
+
+    @Test
+    fun microgPrefersRecognizedActionsAndIgnoresUnrelatedAlarms() {
+        assertEquals(Rewrite(3, 900_100, true), decide(Group.MICROG, reconnect, "gcm.McsService"))
         assertEquals(Allow, decide(Group.MICROG, heartbeat + ".x", "gcm.NotMcsService"))
     }
 
