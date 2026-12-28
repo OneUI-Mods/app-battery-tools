@@ -1,10 +1,10 @@
 # App Battery Tools
 
+**日本語** | [English](README.en.md) | [한국어](docs/README.ko.md) | [简体中文](docs/README.zh-CN.md) | [繁體中文](docs/README.zh-TW.md) | [Русский](docs/README.ru.md) | [Português (BR)](docs/README.pt-BR.md) | [Bahasa Indonesia](docs/README.id.md) | [Türkçe](docs/README.tr.md) | [Español](docs/README.es.md)
+
 インストールにはAndroid 15（API 35）以降の `arm64-v8a` 端末が必要です。
 
-[日本語](README.md) · [English](README.en.md)
-
-対象アプリごとの不要な電池・メモリ消費を抑えるVector / Xposedモジュールです。v0.9.24はAndroid 15〜17（targetSdk 37）、libxposed API 102に対応します。
+対象アプリごとの不要な電池・メモリ消費を抑えるVector / Xposedモジュールです。`v0.9.26` はAndroid 15〜17（targetSdk 37）、libxposed API 102、および全10言語のローカライズに対応します。
 
 安定版は [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) または [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest) からインストール・更新できます。
 
@@ -68,7 +68,7 @@ EQの音声処理・生存確認の周期は変更しません。ECOVACSのロ�
 
 ジョブの停止を有効にすると、アプリの起動時にWorkManagerを含む予約済みのジョブから停止対象だけを取り消します。OFFにしても取り消した予約は復元されません。更新や同期が遅れる場合は該当の設定をOFFにしてアプリを再起動してください。
 
-**v0.9.18から更新する方へ**　起動時のクラッシュを防ぐため、KWGTとRaincordを対象から外しました。Vectorでこのモジュールのスコープにどちらかが残っている場合は、該当アプリのチェックを外してください。
+**v0.9.18 以前から更新する方へ**　Pairip / LSPatch による起動時クラッシュを防ぐため、KWGTとRaincordを対象から外しています。Vectorでこのモジュールのスコープにどちらかが残っている場合は、該当アプリのチェックを外してください。
 
 LANDropは画面が所有するエンジンの終了を確認した場合だけ解放します。バックグラウンドの転送・探索中には解放しません。Continuity Serviceは純正の停止要求を最後まで進める補正です。
 
@@ -102,9 +102,11 @@ LANDropは画面が所有するエンジンの終了を確認した場合だけ�
 
 モジュールや対象アプリのバージョン、またはOSのビルドが変わった場合は、次回起動時に該当する保護状態が自動的にリセットされます。
 
-### 外観とライセンス
+### 外観・言語・ライセンス
 
 設定画面にはMaterial 3を採用しています。対応端末では「情報」タブの **Material You** スイッチで、壁紙に連動するDynamic Color（ON）と標準のブルーテーマ（OFF）を即座に切り替えられます。非対応端末では標準のブルーテーマを使用します。
+
+アプリ UI は日本語・英語・韓国語・簡体字中国語・繁体字中国語・ロシア語・ポルトガル語（ブラジル）・インドネシア語・トルコ語・スペイン語の**全 10 言語**に対応しており、Android 13 以降の OS アプリ別言語設定（`locales_config.xml`）から変更できます。
 
 「情報」タブの **オープンソースライセンス** を開くと、アプリ本体と使用しているオープンソースライブラリがフルスクリーンの一覧にまとめて表示されます。名前・ライセンス・ID・バージョンで検索でき、各項目を開いてライセンス本文をコピーできます。
 
@@ -118,7 +120,7 @@ DexKitでフック先を探索した結果は、該当箇所が見つからな�
 
 ## 対応と制限
 
-リリースAPKは、R8によるコード圧縮とリソースの縮小に加え、対応ABIを `arm64-v8a` のみ、提供言語を日本語と英語に絞って軽量化しています。
+リリースAPKは、R8によるコード圧縮とリソースの縮小に加え、対応ABIを `arm64-v8a` のみ、収録言語を対応する全10言語（`en` / `ja` / `ko` / `zh-CN` / `zh-TW` / `ru` / `pt-BR` / `id` / `tr` / `es`）に絞って軽量化しています。
 
 Digi Police 3.7.0で経路を確認しています。Javaのサービスと位置登録・解除はDexKitで型・意味・一意性を照合します。設定部分はDart製のため、検証したAOTの版だけでOFF判定を有効にします。設定モデルが変わった版では開始抑止を見送り、状態画面へ表示します。必要な通知を古い設定値で止めません。
 

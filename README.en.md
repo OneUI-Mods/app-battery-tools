@@ -1,10 +1,10 @@
 # App Battery Tools
 
+[日本語](README.md) | **English** | [한국어](docs/README.ko.md) | [简体中文](docs/README.zh-CN.md) | [繁體中文](docs/README.zh-TW.md) | [Русский](docs/README.ru.md) | [Português (BR)](docs/README.pt-BR.md) | [Bahasa Indonesia](docs/README.id.md) | [Türkçe](docs/README.tr.md) | [Español](docs/README.es.md)
+
 Installation requires an `arm64-v8a` device running Android 15 (API 35) or later.
 
-[日本語](README.md) · [English](README.en.md)
-
-A Vector / Xposed module that reduces unnecessary battery and memory use in selected apps. App Battery Tools v0.9.24 supports Android 15 through 17 (targetSdk 37) with libxposed API 102.
+A Vector / Xposed module that reduces unnecessary battery and memory use in selected apps. App Battery Tools `v0.9.26` supports Android 15 through 17 (targetSdk 37), libxposed API 102, and full 10-language localization.
 
 You can install or update the stable release through [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) or [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest).
 
@@ -34,7 +34,7 @@ Hook initialization that needs settings or cached discovery results waits for th
 | Simeji | Disable the diagnostic SDK's 500 ms ANR monitor registration, and release GPU, glyph, offscreen buffer, unused image caches, and free native heap after hiding the keyboard (including Insets-based IME transitions) |
 | Multiple Picture Wallpaper | Release GPU caches and free native heap after all engines stay hidden for 4 seconds, and trim purgeable GPU scratch and free native heap after 5 idle seconds while visible without disturbing active wallpaper textures |
 | Dynamic Island (mtisland) | Load app icons only when drawn, cap the image memory cache to 16 MB, and release idle GPU scratch buffers |
-| Galaxy Store | Stop home banner video and release its decoders when the store is hidden. Resume through the store’s normal playback path |
+| Galaxy Store | Stop home banner video and release its decoders when the store is hidden. Resume through the store's normal playback path |
 | LANDrop | Release its discovery lock after confirming that the owning Flutter engine has stopped |
 | Continuity Service | Continue the remaining BLE stop requests even if some stop requests throw exceptions |
 | Digi Police | Suppress unnecessary positioning-service starts while area notifications are off, and release the service's receivers on shutdown |
@@ -68,7 +68,7 @@ The 12 apps from LINE through YouTube (Morphe) use Android framework APIs and sk
 
 When job blocking is enabled, the module also cancels matching pending jobs, including WorkManager jobs, when the app starts. Turning the switch off cannot restore canceled jobs. If updates or sync are delayed, disable the affected option and restart the app.
 
-**Upgrading from v0.9.18** — We removed KWGT and Raincord to prevent startup crashes. If either app is still selected in Vector, uncheck it in the App Battery Tools scope.
+**Upgrading from v0.9.18 or earlier** — We removed KWGT and Raincord to prevent startup crashes caused by Pairip / LSPatch. If either app is still selected in Vector, uncheck it in the App Battery Tools scope.
 
 LANDrop releases resources only after confirming shutdown of the engine owned by that screen, never during background transfer or discovery. The Continuity Service correction lets the original stop request run to completion.
 
@@ -98,13 +98,15 @@ The **Apps** tab contains a master switch and app-specific switches. You can tog
 
 If a target app repeatedly crashes shortly after launch, CrashGuard (`AppCrashGuard`) automatically blocks hook registration in the affected process. The **Status** tab lists the apps whose hooks are blocked.
 
-Once you have resolved the cause, tap **Reset CrashGuard & analysis cache** in **Status** to clear the protection state and the module’s hook discovery cache for all target apps and start discovery again. Each target app keeps its own caller cache. Wait for analysis to finish, then restart the previously blocked apps.
+Once you have resolved the cause, tap **Reset CrashGuard & analysis cache** in **Status** to clear the protection state and the module's hook discovery cache for all target apps and start discovery again. Each target app keeps its own caller cache. Wait for analysis to finish, then restart the previously blocked apps.
 
 When the module version, target app version, or OS build changes, CrashGuard automatically resets the affected protection state on the next launch.
 
-### Appearance and licenses
+### Appearance, languages, and licenses
 
 The settings screen uses Material 3. On supported devices, turn **Material You** on in **About** to match your wallpaper with Dynamic Color, or turn it off to use the default blue theme. Changes take effect immediately. Other devices use the default blue theme.
+
+The app UI supports **10 languages** — English, Japanese, Korean, Simplified Chinese, Traditional Chinese, Russian, Portuguese (Brazil), Indonesian, Turkish, and Spanish — and supports Android 13+ per-app language settings (`locales_config.xml`).
 
 Open **Open-source licenses** in **About** to see the app itself and its open-source libraries in a single full-screen list. You can search by name, license, ID, or version and open any entry to copy the license text.
 
@@ -114,11 +116,11 @@ The module app has no resident service, periodic timer, alarm, or scheduled job.
 
 DexKit hook discovery results for each target app, including results with no matches, are stored only in the module's private data. Discovery runs on first use and repeats after a module, target app, or OS update, a discovery rule change, or a manual reset. If discovery is interrupted, the module makes up to three attempts in total.
 
-For apps that need caller analysis, the module checks which methods call the hooked methods so that compiler optimizations do not bypass the hooks. It stores the results in the target app’s code cache and runs a scan on a separate thread only when it cannot reuse those results. Normal hook callbacks never scan DEX files.
+For apps that need caller analysis, the module checks which methods call the hooked methods so that compiler optimizations do not bypass the hooks. It stores the results in the target app's code cache and runs a scan on a separate thread only when it cannot reuse those results. Normal hook callbacks never scan DEX files.
 
 ## Compatibility and limitations
 
-To reduce APK size, the release build uses R8 code shrinking and resource shrinking, supports only the `arm64-v8a` ABI, and includes only Japanese and English language resources.
+To reduce APK size, the release build uses R8 code shrinking and resource shrinking, supports only the `arm64-v8a` ABI, and packages only the 10 supported language locales (`en`, `ja`, `ko`, `zh-CN`, `zh-TW`, `ru`, `pt-BR`, `id`, `tr`, `es`).
 
 The Digi Police paths were checked against version 3.7.0. DexKit validates the types, meaning, and uniqueness of Java service and location registration/cleanup matches. The settings are implemented in Dart, so the off-state check is enabled only for verified AOT versions. If the settings model changes, start suppression is skipped and the status screen explains this. Stale settings are not used to suppress required notifications.
 
