@@ -26,8 +26,8 @@ android {
         applicationId = "net.ryuya_dev.appbatterytools"
         minSdk = 35
         targetSdk = 37
-        versionCode = 64
-        versionName = "0.9.25"
+        versionCode = 65
+        versionName = "0.9.26"
         ndk {
             // 実機 Galaxy (64bit arm64-v8a) 専用のため libdexkit.so 等の不要 ABI を確実に除外
             abiFilters += "arm64-v8a"
@@ -37,8 +37,9 @@ android {
     }
     buildFeatures { buildConfig = true }
     androidResources {
-        // 英語（デフォルト）、日本語、韓国語、中国語（簡体字）のリソースのみ保持
-        localeFilters += listOf("en", "ja", "ko", "zh-rCN")
+        // 対応ロケール（10言語）のリソースのみ保持
+        localeFilters +=
+            listOf("en", "ja", "ko", "zh-rCN", "zh-rTW", "ru", "pt-rBR", "in", "tr", "es")
     }
     dependenciesInfo {
         includeInApk = false
