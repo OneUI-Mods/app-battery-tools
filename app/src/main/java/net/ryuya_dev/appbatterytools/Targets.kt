@@ -9,7 +9,7 @@ object Targets {
     const val AREA_KEY = "IS_ARROWED_AREA_NOTIFICATION"
     const val AUTHORITY = "net.ryuya_dev.appbatterytools.module"
 
-    data class Option(val key: String, val label: Int)
+    data class Option(val key: String, val label: Int, val defaultEnabled: Boolean = true)
 
     data class Target(
         val packageName: String,
@@ -20,7 +20,12 @@ object Targets {
         val options: List<Option>,
     ) {
         val isFrameworkOnly: Boolean
-            get() = rule == BackgroundGraphicsTrimPolicy.RULE || rule == FrameworkBatteryPolicy.RULE
+            get() =
+                rule == BackgroundGraphicsTrimPolicy.RULE ||
+                    rule == FrameworkBatteryPolicy.RULE ||
+                    rule == SecureFolderMicrogPolicy.RULE ||
+                    // セサミは署名を固定したまま、初回起動時も探索待ちなしで登録する。
+                    (packageName == SESAME && rule == "framework-ble-wifi-v1")
 
         fun hasEnabledOption(enabled: (String) -> Boolean) = options.any { enabled(it.key) }
 
@@ -49,6 +54,7 @@ object Targets {
     const val LINE = "jp.naver.line.android"
     const val OTORA = "app.otora.monitor"
     const val MICROG = "app.morphe.android.gms"
+    const val SYSTEMUI = "com.android.systemui"
     const val THREADS = "com.instagram.barcelona"
     const val INSTAGRAM = "com.instagram.android"
     const val SHEALTH = "com.sec.android.app.shealth"
@@ -158,8 +164,13 @@ object Targets {
                 "Sesame",
                 "f2ac719bf1457a88171aecbcb97b64c5a58eef3af8414cbd7d92afc649fd68ab",
                 "framework-ble-wifi-v1",
-                R.string.ble_wifi_detail,
-                listOf(Option("sesame_wifi", R.string.ble_wifi)),
+                R.string.sesame_detail,
+                listOf(
+                    Option("sesame_bg_ble", R.string.sesame_bg_ble),
+                    Option("sesame_wifi", R.string.ble_wifi),
+                    Option("sesame_ble_off", R.string.sesame_ble_off, defaultEnabled = false),
+                    Option("sesame_bg_gpu_trim", R.string.bg_gpu_trim),
+                ),
             ),
             Target(
                 EQ,
@@ -242,6 +253,14 @@ object Targets {
                 "MicroG (Morphe)",
                 R.string.microg_mcs_heartbeat_detail,
                 Option("microg_mcs_heartbeat", R.string.microg_mcs_heartbeat),
+            ),
+            Target(
+                SYSTEMUI,
+                "Secure Folder (MicroG)",
+                "",
+                SecureFolderMicrogPolicy.RULE,
+                R.string.secure_folder_microg_detail,
+                listOf(Option(SecureFolderMicrogPolicy.OPTION, R.string.secure_folder_microg_only)),
             ),
             frameworkTarget(
                 THREADS,

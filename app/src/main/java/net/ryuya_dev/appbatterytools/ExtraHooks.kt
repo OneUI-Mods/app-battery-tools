@@ -73,7 +73,9 @@ internal class ExtraHooks(
 
     fun install(config: Bundle) {
         val target = checkNotNull(Targets.find(context.packageName))
-        if (!target.hasEnabledOption(config::getBoolean)) {
+        if (
+            target.packageName != Targets.SYSTEMUI && !target.hasEnabledOption(config::getBoolean)
+        ) {
             report("disabled", null, null)
             return
         }
@@ -130,9 +132,46 @@ internal class ExtraHooks(
                             .install()
                     }
                 }
-                Targets.GOVEE,
+                Targets.SYSTEMUI -> {
+                    check(config.getString("contract") == SecureFolderMicrogPolicy.CONTRACT)
+                    SecureFolderMicrogHooks(module, context, report).install()
+                    return@transaction
+                }
+                Targets.GOVEE -> {
+                    BleWifiHooks(
+                            module,
+                            context,
+                            report,
+                            requireWifi = config.getBoolean("govee_wifi"),
+                        )
+                        .install()
+                    return@transaction
+                }
                 Targets.SESAME -> {
-                    BleWifiHooks(module, context, report).install()
+                    val requireForeground = config.getBoolean("sesame_bg_ble")
+                    val requireWifi = config.getBoolean("sesame_wifi")
+                    val alwaysBlock = config.getBoolean("sesame_ble_off")
+                    val useBleHook = requireForeground || requireWifi || alwaysBlock
+                    val useGpuTrim = config.getBoolean("sesame_bg_gpu_trim")
+                    if (useBleHook) {
+                        BleWifiHooks(
+                                module,
+                                context,
+                                report,
+                                requireWifi = requireWifi,
+                                requireForeground = requireForeground,
+                                alwaysBlock = alwaysBlock,
+                            )
+                            .install()
+                    }
+                    if (useGpuTrim) {
+                        // 回収完了の通知で探索の停止理由を上書きしない。
+                        fun changed() {
+                            if (!useBleHook) this@ExtraHooks.changed()
+                        }
+                        BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
+                    }
+                    if (!useBleHook) report("active", null, null)
                     return@transaction
                 }
                 Targets.ISLAND -> {

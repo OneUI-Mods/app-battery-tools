@@ -4,7 +4,7 @@
 
 Instalasi memerlukan perangkat `arm64-v8a` yang menjalankan Android 15 (API 35) atau lebih baru.
 
-Modul Vector / Xposed untuk mengurangi konsumsi baterai dan memori yang tidak perlu pada aplikasi terpilih. App Battery Tools `v0.9.26` mendukung Android 15 hingga 17 (targetSdk 37), libxposed API 102, serta lokalisasi penuh dalam 10 bahasa.
+Modul Vector / Xposed untuk mengurangi konsumsi baterai dan memori yang tidak perlu pada aplikasi terpilih. App Battery Tools `v0.9.27` mendukung Android 15 hingga 17 (targetSdk 37), libxposed API 102, serta lokalisasi penuh dalam 10 bahasa.
 
 Anda dapat memasang atau memperbarui rilis stabil melalui [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) atau [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest).
 
@@ -25,7 +25,7 @@ Inisialisasi hook yang memerlukan pengaturan atau hasil analisis tersimpan akan 
 | Keikyu App (京急アプリ) | Menghentikan dua alarm berkala SDK pemasaran yang memeriksa perubahan izin dan menjadwalkan ulang alarm |
 | Home Assistant | Mengubah pembaruan lokasi latar belakang menjadi setiap 5 menit (minimal 1 menit) dengan perpindahan minimal 50 m. Pengelompokan (batching) dapat menunda pembaruan hingga 15 menit. Peristiwa zona, mode akurasi tinggi, dan permintaan satu kali tetap mengikuti pengaturan aslinya |
 | Govee Home | Menghentikan pencarian BLE saat tidak terhubung ke Wi-Fi dan melanjutkannya saat tersambung kembali |
-| Sesame (セサミ) | Menghentikan pencarian BLE saat tidak terhubung ke Wi-Fi dan melanjutkannya saat tersambung kembali |
+| Sesame (セサミ) | Menjeda pemindaian BLE saat aplikasi tidak terlihat atau layar mati, serta secara terpisah saat Wi-Fi terputus. Pemblokiran permanen juga berlaku saat aplikasi terlihat (nonaktif secara default). Membersihkan cache GPU dan glif 1,5 detik setelah semua jendela disembunyikan |
 | Earpiece EQ | Menggunakan kembali hasil perhitungan untuk ID perangkat keluaran yang sama dan ekspresi reguler validasi |
 | ECOVACS HOME | Melepaskan multicast lock khusus setelah pengontrol Matter berhenti dan mengambilnya kembali saat digunakan lagi |
 | Weathernews | Menghentikan pengatur waktu berkala lama saat WxBeacon2 dimatikan atau intervalnya diubah |
@@ -41,6 +41,7 @@ Inisialisasi hook yang memerlukan pengaturan atau hasil analisis tersimpan akan 
 | LINE | Memblokir unggahan log, laporan penggunaan, serta sinkronisasi berkala uji coba gratis dan rekomendasi. Alarm panggilan dan pesan, pencadangan obrolan, pengindeksan pencarian, serta pemeriksaan kunci enkripsi tidak terpengaruh |
 | Otora Monitor | Menggunakan kembali daftar sesi media hingga 60 detik saat layar mati, 15 detik saat diam, atau 2 detik saat memutar; perubahan sesi langsung membatalkan cache |
 | MicroG (Morphe) | Saat layar menyala, menjadwalkan heartbeat minimal 15 menit ke depan dan percobaan ulang minimal 5 menit ke depan. Saat layar mati, menaikkan batas minimal tersebut menjadi 30 dan 15 menit serta menahan bangunnya perangkat. Penyambungan ulang dan notifikasi dapat tertunda |
+| Folder Aman (MicroG) / SystemUI | Menghentikan paksa hanya MicroG (Morphe) di Folder Aman 4 detik setelah semua jendela folder disembunyikan atau 2,5 detik setelah layar mati. MicroG tetap berjalan selama jendela terlihat dalam mode layar terbagi atau pop-up. Profil utama (pengguna 0) tidak terpengaruh. Notifikasi mungkin tidak masuk hingga aplikasi yang kompatibel dibuka kembali. |
 | Threads dan Instagram | Menunda unggahan diagnostik minimal 6 jam dan memblokir tugas pelaporan. Pada Instagram, juga memblokir pra-muat Reels dan pemeriksaan push berkala tertentu, serta membatasi penjadwalan ulang tugas pengambilan latar belakang yang sama menjadi paling banyak sekali setiap 2 jam |
 | Samsung Health | Mencegah alarm laporan dan sinkronisasi tertentu membangunkan perangkat serta menundanya minimal 4 jam saat layar mati. Memblokir pemrosesan log, saran hidrasi, laporan beranda, serta pembaruan lencana makanan dan air. Penghitungan langkah dan tugas sinkronisasi data kesehatan tetap aktif |
 | ChatGPT | Menahan permintaan lokasi baru saat semua aktivitas ditutup dan membatasi pelaporan. Layanan sesi jarak jauh tetap berjalan |
@@ -48,7 +49,7 @@ Inisialisasi hook yang memerlukan pengaturan atau hasil analisis tersimpan akan 
 | Reddit | Mengurangi bangunnya perangkat akibat alarm latar belakang serta memblokir analitik, sinkronisasi eksperimen, dan pembaruan rekomendasi tertentu |
 | X (Twitter) | Mengurangi bangunnya perangkat di latar belakang serta memblokir laporan penggunaan, pemeriksaan aplikasi terpasang, dan pembersihan analitik. Membatasi penjadwalan ulang tugas yang sama menjadi maksimal sekali setiap 30 menit saat tersembunyi atau layar mati |
 | YouTube dan YouTube (Morphe) | Memblokir unggahan diagnostik, pemindaian perangkat pemutar di latar belakang, dan pengunduhan saran pencarian. Pendaftaran notifikasi, video luring, dan sinkronisasi pengaturan tidak terpengaruh |
-| Pembersihan GPU & native heap latar belakang (LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Pengaturan, MacroDroid, Samsung Email) | Membebaskan tekstur GPU yang belum dilepas, cache glif, konteks rendering tersembunyi, dan native heap Scudo bebas 1,5 detik setelah semua jendela meninggalkan layar (Google juga menangani jendela overlay tersembunyi) |
+| Pembersihan GPU & native heap latar belakang (Sesame, LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Pengaturan, MacroDroid, Samsung Email) | Membebaskan tekstur GPU yang belum dilepas, cache glif, konteks rendering tersembunyi, dan native heap Scudo bebas 1,5 detik setelah semua jendela meninggalkan layar (Google juga menangani jendela overlay tersembunyi) |
 
 Agar tidak berbenturan dengan proteksi startup Govee, persiapan baru dimulai setelah aplikasi selesai dinyalakan. Pencarian yang sudah berjalan sebelumnya akan terdampak mulai dari pendaftaran berikutnya.
 
@@ -64,7 +65,7 @@ Koreksi Weathernews berlaku mulai dari perubahan pengaturan sensor setelah hook 
 
 Pembersihan GPU dan native heap latar belakang hanya berjalan bila seluruh jendela aplikasi target tersembunyi. Audio latar belakang, Picture-in-Picture (PiP), notifikasi, dan status aplikasi tetap utuh. Jeda 1,5 detik memungkinkan pembersihan selesai sebelum pembeku latar belakang (freezer) Samsung menangguhkan proses.
 
-Ke-12 aplikasi dari LINE hingga YouTube (Morphe) memakai API kerangka kerja standar Android sehingga tidak memerlukan analisis kode aplikasi. Jika tersedia, pembersihan GPU memiliki sakelar terpisah.
+Ke-13 aplikasi dari LINE hingga YouTube (Morphe) memakai API kerangka kerja standar Android sehingga tidak memerlukan analisis kode aplikasi. Jika tersedia, pembersihan GPU memiliki sakelar terpisah.
 
 Saat pemblokiran tugas diaktifkan, modul juga membatalkan tugas tertunda yang cocok (termasuk tugas WorkManager) saat aplikasi dimulai. Mematikan sakelar tidak dapat memulihkan tugas yang sudah dibatalkan. Jika pembaruan atau sinkronisasi tertunda, nonaktifkan opsi terkait lalu mulai ulang aplikasinya.
 
@@ -92,7 +93,7 @@ Modul ini mencegah layanan penentuan lokasi berjalan ketika **Terima notifikasi 
 2. Buka tab **Status** di App Battery Tools dan pastikan analisis telah selesai.
 3. Mulai ulang aplikasi target. Tidak perlu memulai ulang OS.
 
-Tab **Aplikasi** memuat sakelar utama dan sakelar per aplikasi. Anda dapat mengaktifkan atau menonaktifkan masing-masing dari tujuh opsi Hubungkan ke Windows secara terpisah, begitu juga pemantauan ANR dan pembersihan memori Simeji serta opsi Dynamic Island. Perubahan berlaku setelah aplikasi yang terdampak dimulai ulang.
+Tab **Aplikasi** memuat sakelar utama dan sakelar per aplikasi. Anda dapat mengaktifkan atau menonaktifkan masing-masing dari tujuh opsi Hubungkan ke Windows secara terpisah, begitu juga pemantauan ANR dan pembersihan memori Simeji serta opsi Dynamic Island. Mulai ulang aplikasi terkait untuk menerapkan perubahan. Jika modul sudah dimuat di SystemUI, pengaturan Folder Aman langsung berlaku.
 
 ### Perlindungan crash (CrashGuard)
 

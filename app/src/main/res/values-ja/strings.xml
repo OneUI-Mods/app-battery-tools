@@ -6,7 +6,7 @@
   <string name="setup">Vectorでこのモジュールを有効にし、使用する対象アプリを選択してください。「状態」で準備完了を確認してから対象アプリを再起動します。OSの再起動は不要です。</string>
   <string name="digi_fix">エリア通知OFF中の不要な測位を止める</string>
   <string name="digi_detail">エリア通知OFF中の測位サービスの開始を防ぎ、終了時の受信処理も解除します。通知ON中の測位、地図、着信ブロックの動作は維持します。</string>
-  <string name="restart_hint">設定変更は対象アプリの再起動後に適用されます。OFFにすると次回起動から元の動作に戻ります。</string>
+  <string name="restart_hint">設定変更は対象アプリの再起動後に反映されます。セキュリティフォルダの設定は、モジュールがSystemUIに読み込まれていれば再起動なしで反映されます。</string>
   <string name="discovery_title">解析とフックの状態</string>
   <string name="refresh">更新</string>
   <string name="discovery_detail">フック先の探索結果はこのアプリ内に、呼び出し元の解析結果は対象アプリのコードキャッシュに保存します。定期監視は行いません。</string>
@@ -59,7 +59,11 @@
   <string name="homeassistant_location">バックグラウンドの位置更新をまとめる</string>
   <string name="homeassistant_detail">更新間隔を5分（最短1分）、最小移動距離を50mに設定します。位置情報は最大15分分まとめて届くため、反映が遅れる場合があります。ゾーンの出入り、高精度モード、単発測位の設定は変えません。</string>
   <string name="ble_wifi">Wi-Fi未接続中はBluetoothの探索を停止する</string>
-  <string name="ble_wifi_detail">Wi-Fiに接続していない間、このアプリのBLE探索を一時停止します。再接続すると再開し、途中でアプリが停止した探索は復活させません。既存のBluetooth接続は維持します。モバイル回線だけの間は、機器の検出や自動解錠が使えなくなる場合があります。</string>
+  <string name="sesame_bg_ble">非表示中はBluetoothの探索を停止する</string>
+  <string name="sesame_ble_off">Bluetoothの探索を常に停止する</string>
+  <string name="sesame_detail">アプリが非表示のとき（画面消灯中を含む）と、Wi-Fi未接続時のBLE探索を個別に制限できます。制限がすべて解除されると、取り消されていない探索だけを再開します。Wi-Fiハブだけで操作する場合は、表示中も探索を常に停止できます（初期値はOFF）。探索を止めると自動解錠が使えない場合があります。GPU・グリフキャッシュは全画面が非表示になってから1.5秒後に解放します。</string>
+  <string name="state_ble_bg_paused">アプリが非表示または画面消灯中のためBluetooth探索を一時停止</string>
+  <string name="state_ble_blocked">Bluetooth探索を常に停止中</string>
   <string name="eq_events">出力先の重複計算を省く</string>
   <string name="eq_detail">同じ出力先の識別情報や検証処理を再利用します。機器の切り替え、音声処理、出力先監視、制御ファイル更新、生存確認の周期は維持します。</string>
   <string name="ecovacs_release">Matter終了後のマルチキャストロックを解放する</string>
@@ -104,6 +108,9 @@
   <string name="otora_media_session_cache_detail">消灯中は最長60秒、点灯中は停止時15秒、再生時2秒まで一覧を再利用します。セッションの変更通知を受けるとすぐに更新対象にします。</string>
   <string name="microg_mcs_heartbeat">接続確認と再接続の間隔を延ばす</string>
   <string name="microg_mcs_heartbeat_detail">画面点灯中は接続確認を15分後以降、再接続を5分後以降に予約します。消灯中は接続確認を30分後以降、再接続を15分後以降に予約し、端末を起こしません。再接続や通知が遅れる場合があります。</string>
+  <string name="secure_folder_microg_name">セキュリティフォルダ (MicroG)</string>
+  <string name="secure_folder_microg_only">セキュリティフォルダの表示中だけMicroGを動作させる</string>
+  <string name="secure_folder_microg_detail">フォルダ内の画面がすべて非表示になってから4秒後、または画面消灯から2.5秒後に、フォルダ内のMicroG（Morphe）だけを強制停止します。分割画面やポップアップで表示中は停止しません。通常側（ユーザー0）には影響しません。次に対応アプリが起動するまで通知が届かない場合があります。</string>
   <string name="barcelona_telemetry_alarms">診断データの送信と関連ジョブを制限</string>
   <string name="barcelona_telemetry_alarms_detail">対象のアップロード予約を6時間後以降に延ばし、端末を起こさないようにします。関連する集計ジョブも停止します。</string>
   <string name="instagram_telemetry_alarms">診断データの送信とバックグラウンド更新を制限</string>

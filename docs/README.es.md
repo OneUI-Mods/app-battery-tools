@@ -4,7 +4,7 @@
 
 La instalación requiere un dispositivo `arm64-v8a` con Android 15 (API 35) o posterior.
 
-Un módulo de Vector / Xposed que reduce el consumo innecesario de batería y memoria en aplicaciones seleccionadas. App Battery Tools `v0.9.26` es compatible con Android 15 a 17 (targetSdk 37), libxposed API 102 y localización completa en 10 idiomas.
+Un módulo de Vector / Xposed que reduce el consumo innecesario de batería y memoria en aplicaciones seleccionadas. App Battery Tools `v0.9.27` es compatible con Android 15 a 17 (targetSdk 37), libxposed API 102 y localización completa en 10 idiomas.
 
 Puedes instalar o actualizar la versión estable desde [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) o [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest).
 
@@ -25,7 +25,7 @@ La inicialización de los hooks que necesitan ajustes o resultados de análisis 
 | Keikyu App (京急アプリ) | Detiene las dos alarmas periódicas del SDK de marketing usadas para comprobar cambios de permisos y reprogramar alarmas |
 | Home Assistant | Solicita actualizaciones de ubicación en segundo plano cada 5 minutos (mínimo 1 minuto) y con al menos 50 m de desplazamiento. El envío por lotes puede retrasar las actualizaciones hasta 15 minutos. Los eventos de zona, el modo de alta precisión y las solicitudes puntuales conservan sus ajustes |
 | Govee Home | Detiene el descubrimiento BLE mientras no hay conexión Wi-Fi y lo reanuda al reconectar |
-| Sesame (セサミ) | Detiene el descubrimiento BLE mientras no hay conexión Wi-Fi y lo reanuda al reconectar |
+| Sesame (セサミ) | Pausa el escaneo BLE cuando la aplicación está oculta o la pantalla apagada y, por separado, cuando no hay Wi-Fi. El bloqueo permanente se aplica incluso con la aplicación visible (desactivado de forma predeterminada). Libera las cachés de la GPU y de glifos 1,5 segundos después de ocultarse todas las ventanas |
 | Earpiece EQ | Reutiliza cálculos para los mismos ID de dispositivo de salida y expresiones regulares de validación |
 | ECOVACS HOME | Libera un bloqueo multicast dedicado tras detenerse el controlador Matter y lo vuelve a adquirir al reutilizarlo |
 | Weathernews | Detiene temporizadores periódicos obsoletos al desactivar WxBeacon2 o cambiar su intervalo |
@@ -41,6 +41,7 @@ La inicialización de los hooks que necesitan ajustes o resultados de análisis 
 | LINE | Bloquea subidas de registros, informes de uso y sincronizaciones periódicas de pruebas gratuitas y recomendaciones. Las alarmas de llamadas y mensajes, copias de seguridad de chats, indexación de búsqueda y comprobaciones de claves de cifrado no se ven afectadas |
 | Otora Monitor | Reutiliza la lista de sesiones multimedia hasta 60 segundos con la pantalla apagada, 15 segundos en reposo o 2 segundos durante la reproducción; los cambios de sesión invalidan la caché de inmediato |
 | MicroG (Morphe) | Con la pantalla encendida, programa los latidos (heartbeats) al menos 15 minutos después y los reintentos al menos 5 minutos después. Con la pantalla apagada, amplía esos mínimos a 30 y 15 minutos respectivamente y suprime los despertares del dispositivo. Las reconexiones y notificaciones pueden retrasarse |
+| Carpeta segura (MicroG) / SystemUI | Fuerza el cierre de MicroG (Morphe) solo en Carpeta segura 4 segundos después de ocultarse todas sus ventanas o 2,5 segundos después de apagarse la pantalla. MicroG sigue activo si hay ventanas visibles en pantalla dividida o en vista emergente. El perfil principal (usuario 0) no se ve afectado. Es posible que no lleguen notificaciones hasta que se vuelva a abrir una aplicación compatible. |
 | Threads e Instagram | Retrasa las subidas de diagnóstico al menos 6 horas y bloquea las tareas de informes. En Instagram también bloquea la precarga de Reels y comprobaciones periódicas seleccionadas de notificaciones push, y limita la reprogramación de la misma tarea de obtención en segundo plano a una vez cada 2 horas |
 | Samsung Health | Impide que determinadas alarmas de informes y sincronización despierten el dispositivo y las aplaza al menos 4 horas con la pantalla apagada. Bloquea el procesamiento de registros, sugerencias de hidratación, informes de inicio y actualizaciones de insignias de comida y agua. El conteo de pasos y las tareas de sincronización de datos de salud siguen activos |
 | ChatGPT | Suprime nuevas solicitudes de ubicación cuando todas las actividades están cerradas y limita los informes. Los servicios de sesión remota siguen en ejecución |
@@ -48,7 +49,7 @@ La inicialización de los hooks que necesitan ajustes o resultados de análisis 
 | Reddit | Reduce los despertares por alarmas en segundo plano y bloquea la analítica, la sincronización de experimentos y determinadas actualizaciones de recomendaciones |
 | X (Twitter) | Reduce los despertares en segundo plano y bloquea informes de uso, comprobaciones de apps instaladas y limpieza de analítica. Limita la reprogramación de la misma tarea a una vez cada 30 minutos cuando está oculta o con la pantalla apagada |
 | YouTube y YouTube (Morphe) | Bloquea subidas de diagnóstico, escaneos en segundo plano de dispositivos de reproducción y descargas de sugerencias de búsqueda. El registro de notificaciones, los vídeos sin conexión y la sincronización de ajustes no se ven afectados |
-| Limpieza en segundo plano de GPU y heap nativo (LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Ajustes, MacroDroid, Samsung Email) | Libera texturas de GPU no liberadas, cachés de glifos, contextos de renderizado ocultos y heap nativo Scudo libre 1,5 segundos después de que todas las ventanas salgan de la pantalla (Google también gestiona ventanas superpuestas ocultas) |
+| Limpieza en segundo plano de GPU y heap nativo (Sesame, LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Ajustes, MacroDroid, Samsung Email) | Libera texturas de GPU no liberadas, cachés de glifos, contextos de renderizado ocultos y heap nativo Scudo libre 1,5 segundos después de que todas las ventanas salgan de la pantalla (Google también gestiona ventanas superpuestas ocultas) |
 
 Para evitar conflictos con la protección de inicio de Govee, la preparación comienza solo después de que la aplicación termine de arrancar. Los descubrimientos iniciados antes de ese momento se verán afectados a partir de su siguiente registro.
 
@@ -64,7 +65,7 @@ La corrección de Weathernews entra en vigor con los cambios de configuración d
 
 La limpieza en segundo plano de GPU y heap nativo se ejecuta únicamente cuando todas las ventanas de la aplicación objetivo están ocultas. El audio en segundo plano, Imagen en imagen (PiP), las notificaciones y el estado de la aplicación permanecen intactos. El retraso de 1,5 segundos permite completar la limpieza antes de que el congelador en segundo plano de Samsung suspenda el proceso.
 
-Las 12 aplicaciones desde LINE hasta YouTube (Morphe) usan API estándar del framework de Android y omiten el análisis de código de la aplicación. Donde está disponible, la limpieza de GPU cuenta con un interruptor independiente.
+Las 13 aplicaciones desde LINE hasta YouTube (Morphe) usan API estándar del framework de Android y omiten el análisis de código de la aplicación. Donde está disponible, la limpieza de GPU cuenta con un interruptor independiente.
 
 Al activar el bloqueo de tareas, el módulo también cancela las tareas pendientes coincidentes (incluidas las tareas de WorkManager) al iniciar la aplicación. Desactivar el interruptor no restaura las tareas canceladas. Si las actualizaciones o la sincronización se retrasan, desactiva la opción afectada y reinicia la aplicación.
 
@@ -92,7 +93,7 @@ El módulo evita que su servicio de posicionamiento se ejecute cuando **Recibir 
 2. Abre la pestaña **Estado** en App Battery Tools y confirma que el análisis haya finalizado.
 3. Reinicia las aplicaciones objetivo. No es necesario reiniciar el sistema operativo.
 
-La pestaña **Apps** incluye un interruptor general e interruptores individuales por aplicación. Puedes activar o desactivar de forma independiente cada una de las siete opciones de Enlace a Windows, así como el monitoreo ANR y limpieza de memoria de Simeji y las opciones de Dynamic Island. Los cambios surten efecto tras reiniciar la aplicación afectada.
+La pestaña **Apps** incluye un interruptor general e interruptores individuales por aplicación. Puedes activar o desactivar de forma independiente cada una de las siete opciones de Enlace a Windows, así como el monitoreo ANR y limpieza de memoria de Simeji y las opciones de Dynamic Island. Reinicia la aplicación afectada para aplicar los cambios. Si el módulo ya está cargado en SystemUI, los ajustes de Carpeta segura se aplican de inmediato.
 
 ### Protección contra cierres inesperados (CrashGuard)
 

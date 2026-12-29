@@ -68,7 +68,9 @@ class HookEntry : XposedModule() {
                     packageName = param.packageName,
                     processName = processName,
                     isFirstPackage = true,
-                    requireMainProcess = param.packageName == Targets.GALAXY_STORE,
+                    requireMainProcess =
+                        param.packageName == Targets.GALAXY_STORE ||
+                            param.packageName == Targets.SYSTEMUI,
                 )
         )
             return
@@ -87,13 +89,12 @@ class HookEntry : XposedModule() {
             "PackageReady ${param.packageName}; build=${BuildConfig.VERSION_CODE}",
         )
         lifecyclePrepared = true
-        if (param.packageName == Targets.GOVEE) {
-            // 保護された起動処理がリフレクションで Application.attach を呼ぶため、
-            // 起動処理と Instrumentation へのフックを避け、アプリ生成後に一度だけ確認する。
+        if (param.packageName == Targets.GOVEE || param.packageName == Targets.SYSTEMUI) {
+            // Govee の起動保護と SystemUI の初期化に干渉せず、アプリ生成後に一度だけ確認する。
             main.post {
                 guardStartup {
                     val ready = currentApplication()
-                    if (ready?.baseContext != null && ready.packageName == Targets.GOVEE) {
+                    if (ready?.baseContext != null && ready.packageName == target.packageName) {
                         initialize(ready)
                     } else Log.w("AppBatteryTools", "対象アプリの準備が完了していません")
                 }
@@ -385,38 +386,26 @@ class HookEntry : XposedModule() {
         return true
     }
 
-    /** モジュール更新時の道連れ終了を防ぐため不安定クライアントで ModuleProvider を呼び出す。 */
-    private fun callModuleProvider(
-        context: Context,
-        method: String,
-        arg: String?,
-        extras: Bundle?,
-    ): Bundle? =
-        context.contentResolver.acquireUnstableContentProviderClient(ModuleProvider.URI)?.use {
-            client ->
-            client.call(method, arg, extras)
-        }
-
     private fun install(context: Application, config: Bundle) {
+        val target = checkNotNull(Targets.find(context.packageName))
         val enabled =
             config.getBoolean("enabled") &&
                 when (context.packageName) {
                     Targets.GALAXY_STORE -> config.getBoolean(Targets.STORE_BANNER)
                     Targets.DIGIPOLICE -> config.getBoolean("digipolice")
-                    else ->
-                        Targets.find(context.packageName)?.hasEnabledOption(config::getBoolean) ==
-                            true
+                    else -> target.hasEnabledOption(config::getBoolean)
                 }
         // Galaxy Store は無効化時も旧世代から引き継いだ状態を復元する。
         val restoreStore = context.packageName == Targets.GALAXY_STORE && storeState != null
-        if (!enabled && !restoreStore) {
+        // SystemUI は無効時も設定変更だけを監視する。
+        if (!enabled && !restoreStore && target.packageName != Targets.SYSTEMUI) {
             report(context, "disabled")
             return
         }
         if (!armCrashGuard(context, config)) return
         try {
             // 標準 API の組み合わせだけで動作する新規対象では呼び出し元の DEX 解析も開始しない。
-            if (Targets.find(context.packageName)?.rule != FrameworkBatteryPolicy.RULE) {
+            if (!target.isFrameworkOnly) {
                 session.beginAutoDeopt(
                     context,
                     runCatching { moduleApplicationInfo }.getOrNull(),
@@ -642,3 +631,14 @@ class HookEntry : XposedModule() {
         }
     }
 }
+
+/** モジュール更新時の道連れ終了を防ぐため不安定クライアントで ModuleProvider を呼び出す。 */
+internal fun callModuleProvider(
+    context: Context,
+    method: String,
+    arg: String?,
+    extras: Bundle?,
+): Bundle? =
+    context.contentResolver.acquireUnstableContentProviderClient(ModuleProvider.URI)?.use {
+        it.call(method, arg, extras)
+    }

@@ -18,7 +18,7 @@ class CleanupTargetsTest {
             (0 until packages.length).map {
                 packages.item(it).attributes.getNamedItem("android:name").nodeValue
             }
-        assertEquals(35, scope.size)
+        assertEquals(36, scope.size)
         assertEquals(Targets.all.map { it.packageName }.sorted(), scope.sorted())
         assertEquals(scope.sorted(), queries.sorted())
         // Vector の注入直後にクラッシュするため、設定の ON/OFF にかかわらず対象外とする。
@@ -27,6 +27,60 @@ class CleanupTargetsTest {
             assertFalse(name, name in queries)
             assertNull(name, Targets.find(name))
         }
+    }
+
+    @Test
+    fun sesameOptionsAreIndependentAndOnlyPermanentBlockingDefaultsToOff() {
+        val target = checkNotNull(Targets.find(Targets.SESAME))
+        val keys = listOf("sesame_bg_ble", "sesame_wifi", "sesame_ble_off", "sesame_bg_gpu_trim")
+        assertEquals(keys, target.options.map { it.key })
+        assertEquals(R.string.sesame_detail, target.detail)
+        assertEquals(target.options.last(), target.backgroundGraphicsOption)
+        assertEquals(R.string.bg_gpu_trim, target.backgroundGraphicsOption?.label)
+        assertEquals("framework-ble-wifi-v1", target.rule)
+        assertTrue(target.isFrameworkOnly)
+        assertEquals(
+            "f2ac719bf1457a88171aecbcb97b64c5a58eef3af8414cbd7d92afc649fd68ab",
+            target.certificate,
+        )
+        assertEquals(
+            listOf("sesame_ble_off"),
+            Targets.all.flatMap { it.options }.filterNot { it.defaultEnabled }.map { it.key },
+        )
+        assertTrue(Targets.optionKeys.containsAll(keys))
+        for (mask in 0..15) {
+            val enabled = keys.filterIndexed { index, _ -> mask and (1 shl index) != 0 }
+            assertEquals(mask != 0, target.hasEnabledOption(enabled::contains))
+        }
+        assertEquals(listOf("govee_wifi"), Targets.find(Targets.GOVEE)?.options?.map { it.key })
+        for (name in listOf(Targets.GOVEE, Targets.SESAME)) {
+            assertEquals(
+                mapOf("contract" to "android-ble-wifi"),
+                ExtraDiscovery.explore(name, "missing.apk"),
+            )
+        }
+    }
+
+    @Test
+    fun systemUiIsASeparateFrameworkOnlyHostNextToMicrog() {
+        val target = checkNotNull(Targets.find("com.android.systemui"))
+        assertEquals(Targets.SYSTEMUI, target.packageName)
+        assertEquals("Secure Folder (MicroG)", target.name)
+        assertEquals(Targets.MICROG, Targets.all[Targets.all.indexOf(target) - 1].packageName)
+        assertTrue(target.isFrameworkOnly)
+        assertEquals("", target.certificate)
+        assertEquals("systemui-secure-folder-microg-v1", target.rule)
+        assertEquals(R.string.secure_folder_microg_detail, target.detail)
+        assertEquals(
+            Targets.Option("secure_folder_microg_only", R.string.secure_folder_microg_only),
+            target.options.single(),
+        )
+        assertTrue(target.options.single().defaultEnabled)
+        assertNull(target.backgroundGraphicsOption)
+        assertEquals(
+            mapOf("contract" to SecureFolderMicrogPolicy.CONTRACT),
+            ExtraDiscovery.explore(target.packageName, "missing.apk"),
+        )
     }
 
     @Test

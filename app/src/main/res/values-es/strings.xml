@@ -6,7 +6,7 @@
   <string name="setup">Activa este módulo en Vector y selecciona las apps que utilizas. Espera a que termine la preparación en Estado y reinicia esas apps. No es necesario reiniciar el sistema.</string>
   <string name="digi_fix">Detener ubicación innecesaria con las notificaciones de área desactivadas</string>
   <string name="digi_detail">Impide que el servicio de ubicación de área se inicie mientras su ajuste está DESACTIVADO y libera sus devoluciones de llamada al finalizar. Las notificaciones de área activadas, los mapas y el filtro de llamadas conservan su comportamiento original.</string>
-  <string name="restart_hint">Los cambios se aplican tras reiniciar la app seleccionada. Desactivarlo restaura el comportamiento original en el próximo inicio.</string>
+  <string name="restart_hint">Reinicia la aplicación afectada para aplicar los cambios. Si el módulo ya está cargado en SystemUI, los ajustes de Carpeta segura se aplican de inmediato.</string>
   <string name="discovery_title">Estado de detección y hooks</string>
   <string name="refresh">Actualizar</string>
   <string name="discovery_detail">Los resultados de detección de hooks permanecen en esta app. Los resultados del análisis de llamadas se guardan en la caché de código de la app de destino. No se ejecuta ningún servicio de sondeo.</string>
@@ -58,7 +58,11 @@ Hook: %2$s
   <string name="homeassistant_location">Agrupar actualizaciones de ubicación en segundo plano</string>
   <string name="homeassistant_detail">Solicita actualizaciones cada 5 minutos con al menos 1 minuto y 50 m de diferencia. La agrupación puede retrasar el envío hasta 15 minutos. La entrada y salida de zonas, el modo de alta precisión y las solicitudes puntuales conservan sus ajustes.</string>
   <string name="ble_wifi">Pausar el escaneo Bluetooth cuando el Wi-Fi esté desconectado</string>
-  <string name="ble_wifi_detail">Pausa la detección BLE de esta app mientras esté desconectada del Wi-Fi. Los escaneos solicitados se reanudan al reconectar el Wi-Fi; los detenidos explícitamente siguen detenidos. Se mantienen las conexiones Bluetooth existentes. La detección y el desbloqueo automático pueden no estar disponibles usando solo datos móviles.</string>
+  <string name="sesame_bg_ble">Pausar el escaneo Bluetooth cuando la aplicación esté oculta</string>
+  <string name="sesame_ble_off">Bloquear siempre el escaneo Bluetooth</string>
+  <string name="sesame_detail">Puedes pausar el escaneo BLE cuando la aplicación esté oculta o la pantalla apagada y, por separado, cuando no haya conexión Wi-Fi. Al desaparecer todas las restricciones, solo se reanudan los escaneos pendientes. Si solo usas el concentrador Wi-Fi, puedes bloquear el escaneo incluso con la aplicación visible (desactivado de forma predeterminada). El bloqueo puede impedir el desbloqueo automático. Las cachés de la GPU y de glifos se liberan 1,5 segundos después de ocultarse todas las ventanas.</string>
+  <string name="state_ble_bg_paused">Escaneo Bluetooth en pausa porque la aplicación está oculta o la pantalla apagada</string>
+  <string name="state_ble_blocked">Escaneo Bluetooth bloqueado en todo momento</string>
   <string name="eq_events">Reutilizar cálculos repetidos de ruta de salida</string>
   <string name="eq_detail">Reutiliza el mismo identificador de salida y los cálculos de validación. Los cambios de dispositivo, el procesamiento de audio, la supervisión de salida, las actualizaciones de archivos de control y la cadencia de latido no cambian.</string>
   <string name="ecovacs_release">Liberar el bloqueo multicast de Matter tras apagar el controlador</string>
@@ -103,6 +107,9 @@ Hook: %2$s
   <string name="otora_media_session_cache_detail">Reutiliza resultados hasta 60 segundos con la pantalla apagada, 15 segundos en reposo o 2 segundos durante la reproducción. Un cambio de sesión limpia la caché de inmediato.</string>
   <string name="microg_mcs_heartbeat">Espaciar comprobaciones de conexión y reintentos</string>
   <string name="microg_mcs_heartbeat_detail">Con la pantalla encendida, programa los latidos con al menos 15 minutos de separación y los reintentos con al menos 5 minutos. Con la pantalla apagada, estos mínimos suben a 30 y 15 minutos respectivamente, y las alarmas no despiertan el dispositivo. La reconexión y las notificaciones pueden retrasarse.</string>
+  <string name="secure_folder_microg_name">Carpeta segura (MicroG)</string>
+  <string name="secure_folder_microg_only">Ejecutar MicroG en Carpeta segura solo mientras esté visible</string>
+  <string name="secure_folder_microg_detail">Fuerza el cierre de MicroG (Morphe) solo en Carpeta segura 4 segundos después de ocultarse todas sus ventanas o 2,5 segundos después de apagarse la pantalla. MicroG sigue activo si hay ventanas visibles en pantalla dividida o en vista emergente. El perfil principal (usuario 0) no se ve afectado. Es posible que no lleguen notificaciones hasta que se vuelva a abrir una aplicación compatible.</string>
   <string name="barcelona_telemetry_alarms">Limitar subidas de diagnóstico y tareas</string>
   <string name="barcelona_telemetry_alarms_detail">Retrasa las alarmas de subida seleccionadas al menos 6 horas sin despertar el dispositivo y bloquea las tareas de informes relacionadas.</string>
   <string name="instagram_telemetry_alarms">Limitar subidas de diagnóstico y actualización en segundo plano</string>

@@ -46,7 +46,7 @@ class MainActivity : AppCompatActivity() {
         val apps = tabs.page(R.string.tab_apps)
         // 全体スイッチを画面の先頭に配置する。
         val master = Ui.card(apps, hero = true)
-        switch(master, "enabled", R.string.enable_module, hero = true)
+        switch(master, Targets.Option("enabled", R.string.enable_module), hero = true)
         master.addView(
             Ui.text(this, getString(R.string.setup)).apply {
                 setTextColor(
@@ -66,7 +66,7 @@ class MainActivity : AppCompatActivity() {
             card.addView(warning)
             target.options.forEachIndexed { i, option ->
                 if (i > 0) Ui.divider(card)
-                switch(card, option.key, option.label)
+                switch(card, option)
             }
             card.addView(Ui.text(this, getString(target.detail)))
         }
@@ -202,6 +202,7 @@ class MainActivity : AppCompatActivity() {
             Targets.SESAME -> getString(R.string.sesame_name)
             Targets.WEATHER -> getString(R.string.weather_name)
             Targets.SEAD -> getString(R.string.sead_name)
+            Targets.SYSTEMUI -> getString(R.string.secure_folder_microg_name)
             else -> target.name
         }
 
@@ -221,14 +222,25 @@ class MainActivity : AppCompatActivity() {
             setPadding((8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt(), 0)
         }
 
-    private fun switch(parent: LinearLayout, key: String, label: Int, hero: Boolean = false) {
+    private fun switch(parent: LinearLayout, option: Targets.Option, hero: Boolean = false) {
         parent.addView(
             MaterialSwitch(this).apply {
-                setText(label)
+                setText(option.label)
                 Ui.styleSwitch(this, hero)
-                isChecked = settings.getBoolean(key, true)
+                isChecked = settings.getBoolean(option.key, option.defaultEnabled)
                 setOnCheckedChangeListener { _, checked ->
-                    settings.edit().putBoolean(key, checked).apply()
+                    settings.edit().putBoolean(option.key, checked).apply()
+                    worker.execute {
+                        runCatching {
+                            contentResolver.call(
+                                ModuleProvider.URI,
+                                "notify_settings",
+                                option.key,
+                                null,
+                            )
+                        }
+                            .onFailure { Log.w("AppBatteryTools", "設定変更を通知できませんでした", it) }
+                    }
                 }
             },
             LinearLayout.LayoutParams(-1, -2),
@@ -320,6 +332,8 @@ class MainActivity : AppCompatActivity() {
                         "active" -> R.string.state_active
                         "cleanup_partial" -> R.string.state_cleanup_partial
                         "wifi_paused" -> R.string.state_wifi_paused
+                        "bg_paused" -> R.string.state_ble_bg_paused
+                        "ble_blocked" -> R.string.state_ble_blocked
                         "wifi_active" -> R.string.state_wifi_active
                         "removal_requested" -> R.string.state_removed
                         "suppressed" -> R.string.state_suppressed

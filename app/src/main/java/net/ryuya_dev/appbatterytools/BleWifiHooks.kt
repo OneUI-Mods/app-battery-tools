@@ -2,6 +2,7 @@ package net.ryuya_dev.appbatterytools
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Application
 import android.app.PendingIntent
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
@@ -20,6 +21,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import java.lang.reflect.Method
 
 /** ホスト内のイベントだけで動作し、端末全体の BLE 設定や接続状態は変更しない。 */
@@ -27,6 +29,9 @@ internal class BleWifiHooks(
     private val module: BatteryHookSession,
     private val context: Context,
     private val report: (String, Throwable?, Int?) -> Unit,
+    private val requireWifi: Boolean = true,
+    private val requireForeground: Boolean = false,
+    private val alwaysBlock: Boolean = false,
 ) {
     private class Key(val scanner: BluetoothLeScanner, val token: Any) {
         override fun hashCode() =
@@ -52,9 +57,12 @@ internal class BleWifiHooks(
     private val rejected = mutableMapOf<Key, Any>()
     private val internal = ThreadLocal<Boolean>()
     private val main = Handler(Looper.getMainLooper())
-    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private val connectivity by lazy { context.getSystemService(ConnectivityManager::class.java) }
     private val bluetooth = context.getSystemService(BluetoothManager::class.java)
-    private var connected = true // ネットワーク情報を取得できないときは元の動作を保つ。
+    private val power by lazy { context.getSystemService(PowerManager::class.java) }
+    private val activities = StartedActivities(::requestRefresh)
+    private var allowed = false
+    private var reportedState: String? = null
     @Volatile private var disposed = false
     @Volatile private var operational = false
     private val wifiNetworks = mutableSetOf<Network>()
@@ -72,13 +80,20 @@ internal class BleWifiHooks(
             synchronized(lock) {
                 if (available) wifiNetworks.add(network) else wifiNetworks.remove(network)
             }
-        if (changed)
-            try {
-                transitions.execute { if (!disposed) refresh() }
-            } catch (failure: java.util.concurrent.RejectedExecutionException) {
-                if (!disposed) report("error", failure, null)
-            }
+        if (changed) requestRefresh()
     }
+
+    private fun requestRefresh() {
+        if (!operational || disposed) return
+        BackgroundExecutors.execute(transitions, { if (!disposed) report("error", it, null) }) {
+            if (!disposed) refresh()
+        }
+    }
+
+    private val screenReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = requestRefresh()
+        }
 
     private val bluetoothReset =
         object : BroadcastReceiver() {
@@ -104,7 +119,8 @@ internal class BleWifiHooks(
                 !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
         }
 
-    private fun allowed() =
+    /** Wi-Fi 単独の制御では従来どおり権限とアダプターの状態を確認する。 */
+    private fun canScan() =
         context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) ==
             PackageManager.PERMISSION_GRANTED &&
             context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
@@ -169,42 +185,60 @@ internal class BleWifiHooks(
         return request.arguments.copyOf().also { it[2] = request.platformToken }
     }
 
+    private fun interactive() = alwaysBlock || !requireForeground || power.isInteractive
+
+    private fun decision(interactive: Boolean) =
+        BleScanGatePolicy.decide(
+            requireWifi,
+            requireForeground,
+            alwaysBlock,
+            wifiNetworks.isNotEmpty(),
+            interactive,
+            activities.count(),
+        )
+
     private fun refresh() {
-        try {
-            val canScan = allowed()
-            val wifi: Boolean
-            val changes: List<Pair<Key, Request>>
-            synchronized(lock) {
-                wifi = wifiNetworks.isNotEmpty()
-                if (disposed || wifi == connected) return
-                connected = wifi
-                if (!canScan) return
-                changes = registry.transition(wifi)
-            }
+        val interactive = interactive()
+        val changes: List<Pair<Key, Request>>
+        val decision: BleScanGatePolicy.Decision
+        val reportChanged: Boolean
+        synchronized(lock) {
+            if (disposed) return
+            decision = decision(interactive)
+            reportChanged = reportedState != decision.state
+            reportedState = decision.state
+            allowed = decision.allowed
+            // 画面遷移直後に保留した登録も拾う。既に同じ状態の登録は世代を変えない。
+            changes = registry.transition(allowed)
+        }
+        val resume = decision.allowed
+        // 診断のプロバイダー接続を待たず、先に実際の探索を停止・再開する。
+        var error: Exception? = null
+        val applyChanges = changes.isNotEmpty() && (requireForeground || canScan())
+        if (applyChanges)
             for ((key, request) in changes) {
                 val owner: ScanRegistry.Entry<Request>
                 val arguments: Array<Any?>
                 synchronized(lock) {
-                    if (disposed || !registry.isCurrent(key, request, wifi)) continue
+                    if (disposed || !registry.isCurrent(key, request, resume)) continue
                     owner = checkNotNull(registry.generation(key))
                     arguments =
-                        if (wifi) startArguments(key, owner) else arrayOf(request.platformToken)
+                        if (resume) startArguments(key, owner) else arrayOf(request.platformToken)
                 }
                 try {
                     val result = platform {
-                        val method = if (wifi) request.method else request.stop
+                        val method = if (resume) request.method else request.stop
                         method.invoke(request.scanner, *arguments)
                     }
-                    if (wifi) reconcileStart(key, owner, arguments[2], result)
+                    if (resume) reconcileStart(key, owner, arguments[2], result)
                 } catch (failure: Exception) {
                     synchronized(lock) { registry.removeIfCurrent(key, owner) }
-                    report("error", failure, null)
+                    error = failure
                 }
             }
-            if (!disposed) report(if (wifi) "wifi_active" else "wifi_paused", null, null)
-        } catch (failure: Exception) {
-            report("error", failure, null)
-        }
+        if (disposed) return
+        if (error != null) report("error", error, null)
+        else if (reportChanged) report(decision.state, null, null)
     }
 
     private fun reconcileStart(
@@ -233,28 +267,42 @@ internal class BleWifiHooks(
             disposed = true
             transitions.shutdownNow()
         }
-        check(
-            context.checkSelfPermission(Manifest.permission.ACCESS_NETWORK_STATE) ==
-                PackageManager.PERMISSION_GRANTED,
-        ) {
-            "Host lacks network-state permission"
+        if (requireForeground && !alwaysBlock) {
+            (context as? Application)?.let { activities.install(module, it) }
+            val filter =
+                IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_USER_PRESENT)
+                }
+            context.registerReceiver(screenReceiver, filter, Context.RECEIVER_EXPORTED)
+            module.onRetire { context.unregisterReceiver(screenReceiver) }
         }
-        connectivity.registerNetworkCallback(
-            NetworkRequest.Builder()
-                .clearCapabilities()
-                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                .build(),
-            networkCallback,
-            main,
-        )
-        module.onRetire { connectivity.unregisterNetworkCallback(networkCallback) }
-        val initial = initialWifiNetworks()
-        synchronized(lock) {
-            wifiNetworks.addAll(initial)
-            connected = wifiNetworks.isNotEmpty()
+        if (requireWifi && !alwaysBlock) {
+            check(
+                context.checkSelfPermission(Manifest.permission.ACCESS_NETWORK_STATE) ==
+                    PackageManager.PERMISSION_GRANTED,
+            ) {
+                "Host lacks network-state permission"
+            }
+            connectivity.registerNetworkCallback(
+                NetworkRequest.Builder()
+                    .clearCapabilities()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    .build(),
+                networkCallback,
+                main,
+            )
+            module.onRetire { connectivity.unregisterNetworkCallback(networkCallback) }
+            val initial = initialWifiNetworks()
+            synchronized(lock) {
+                wifiNetworks.addAll(initial)
+            }
         }
-        // Bluetooth の停止時に登録を破棄し、次の Wi-Fi 変更時に古い要求が復活するのを防ぐ。
+        val initialDecision = decision(interactive())
+        allowed = initialDecision.allowed
+        reportedState = initialDecision.state
+        // Bluetooth の停止時に登録を破棄し、次の探索再開時に古い要求が復活するのを防ぐ。
         context.registerReceiver(
             bluetoothReset,
             IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
@@ -278,12 +326,14 @@ internal class BleWifiHooks(
                         (chain.args[1] !is ScanSettings &&
                             !(tokenType == PendingIntent::class.java && chain.args[1] == null)) ||
                         chain.args[2] == null ||
-                        !allowed()
+                        (!alwaysBlock && !requireForeground && !canScan())
                 )
                     return@intercept chain.proceed()
                 val key = Key(chain.thisObject as BluetoothLeScanner, checkNotNull(chain.args[2]))
                 val owner: ScanRegistry.Entry<Request>
                 val arguments: Array<Any?>
+                // 停止処理がワーカーで実行される前に届いた新規登録も保留する。
+                val interactive = interactive()
                 synchronized(lock) {
                     if (registry.contains(key)) {
                         postFailure(key, ScanCallback.SCAN_FAILED_ALREADY_STARTED)
@@ -297,8 +347,12 @@ internal class BleWifiHooks(
                     rejected.remove(key)
                     val args: Array<Any?> = chain.args.toTypedArray()
                     (args[0] as? List<*>)?.let { args[0] = ArrayList(it) }
-                    registry.add(key, Request(key.scanner, start, args, stop), connected)
-                    if (!connected) return@intercept if (key.token is PendingIntent) 0 else null
+                    val startNow = allowed && (!requireForeground || decision(interactive).allowed)
+                    registry.add(key, Request(key.scanner, start, args, stop), startNow)
+                    if (!startNow) {
+                        if (allowed) requestRefresh()
+                        return@intercept if (key.token is PendingIntent) 0 else null
+                    }
                     owner = checkNotNull(registry.generation(key))
                     arguments = startArguments(key, owner)
                 }
@@ -342,6 +396,6 @@ internal class BleWifiHooks(
             main.removeCallbacksAndMessages(null)
         }
         operational = true
-        report(if (connected) "wifi_active" else "wifi_paused", null, null)
+        report(initialDecision.state, null, null)
     }
 }

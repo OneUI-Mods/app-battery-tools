@@ -45,7 +45,8 @@ internal class FrameworkBatteryHooks(
 }
 
 /** メインスレッドの表示状態をジョブや位置要求のスレッドからも参照する。 */
-private class StartedActivities : Application.ActivityLifecycleCallbacks {
+internal class StartedActivities(private val onChanged: (() -> Unit)? = null) :
+    Application.ActivityLifecycleCallbacks {
     private val started = Collections.synchronizedMap(WeakHashMap<Activity, Boolean>())
 
     fun count() = started.size
@@ -66,7 +67,7 @@ private class StartedActivities : Application.ActivityLifecycleCallbacks {
                     ?: view.context
             while (context is ContextWrapper) {
                 if (context is Activity) {
-                    if (context.application === app && !context.isDestroyed) started[context] = true
+                    if (context.application === app && !context.isDestroyed) start(context)
                     break
                 }
                 val base = context.baseContext
@@ -76,25 +77,23 @@ private class StartedActivities : Application.ActivityLifecycleCallbacks {
         }
     }
 
-    override fun onActivityPreStarted(activity: Activity) {
-        started[activity] = true
+    private fun start(activity: Activity) {
+        if (started.put(activity, true) == null && started.size == 1) onChanged?.invoke()
     }
 
-    override fun onActivityStarted(activity: Activity) {
-        started[activity] = true
+    private fun stop(activity: Activity) {
+        if (started.remove(activity) != null && started.isEmpty()) onChanged?.invoke()
     }
 
-    override fun onActivityResumed(activity: Activity) {
-        started[activity] = true
-    }
+    override fun onActivityPreStarted(activity: Activity) = start(activity)
 
-    override fun onActivityStopped(activity: Activity) {
-        started.remove(activity)
-    }
+    override fun onActivityStarted(activity: Activity) = start(activity)
 
-    override fun onActivityDestroyed(activity: Activity) {
-        started.remove(activity)
-    }
+    override fun onActivityResumed(activity: Activity) = start(activity)
+
+    override fun onActivityStopped(activity: Activity) = stop(activity)
+
+    override fun onActivityDestroyed(activity: Activity) = stop(activity)
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
 

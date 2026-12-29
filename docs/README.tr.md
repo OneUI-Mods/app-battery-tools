@@ -4,7 +4,7 @@
 
 Kurulum için Android 15 (API 35) veya üzerini çalıştıran bir `arm64-v8a` cihazı gerekir.
 
-Seçili uygulamalarda gereksiz pil ve bellek tüketimini azaltan bir Vector / Xposed modülüdür. App Battery Tools `v0.9.26`, Android 15–17 (targetSdk 37), libxposed API 102 ve tam 10 dilde yerelleştirme desteği sunar.
+Seçili uygulamalarda gereksiz pil ve bellek tüketimini azaltan bir Vector / Xposed modülüdür. App Battery Tools `v0.9.27`, Android 15–17 (targetSdk 37), libxposed API 102 ve tam 10 dilde yerelleştirme desteği sunar.
 
 Kararlı sürümü [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) veya [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest) üzerinden kurabilir veya güncelleyebilirsiniz.
 
@@ -25,7 +25,7 @@ Ayarlara veya önbelleğe alınmış analiz sonuçlarına ihtiyaç duyan hook ba
 | Keikyu App (京急アプリ) | Pazarlama SDK'sının izin değişikliklerini kontrol etmek ve alarmları yeniden zamanlamak için kullandığı iki periyodik alarmı durdurur |
 | Home Assistant | Arka plan konum güncellemelerini 5 dakikada bir (en az 1 dakika arayla) ve en az 50 m hareketle ister. Toplu teslimat güncellemeleri en fazla 15 dakika geciktirebilir. Bölge olayları, yüksek doğruluk modu ve tek seferlik istekler kendi ayarlarını korur |
 | Govee Home | Wi-Fi bağlantısı yokken BLE keşfini durdurur ve yeniden bağlanınca sürdürür |
-| Sesame (セサミ) | Wi-Fi bağlantısı yokken BLE keşfini durdurur ve yeniden bağlanınca sürdürür |
+| Sesame (セサミ) | Uygulama görünmediğinde veya ekran kapalıyken ve ayrıca Wi-Fi bağlantısı yokken BLE taramasını duraklatır. Sürekli engelleme uygulama görünürken de geçerlidir (varsayılan olarak kapalıdır). Tüm pencereler gizlendikten 1,5 saniye sonra GPU ve glif önbelleklerini temizler |
 | Earpiece EQ | Aynı çıkış cihazı kimlikleri ve doğrulama düzenli ifadeleri için yapılan hesaplamaları yeniden kullanır |
 | ECOVACS HOME | Matter denetleyicisi durduktan sonra özel çoklu yayın (multicast) kilidini serbest bırakır ve yeniden kullanıldığında tekrar alır |
 | Weathernews | WxBeacon2 kapatıldığında veya aralığı değiştirildiğinde eski periyodik zamanlayıcıları durdurur |
@@ -41,6 +41,7 @@ Ayarlara veya önbelleğe alınmış analiz sonuçlarına ihtiyaç duyan hook ba
 | LINE | Günlük yüklemelerini, kullanım raporlarını ve ücretsiz deneme ile önerilerin periyodik senkronizasyonunu engeller. Arama/mesaj alarmları, sohbet yedekleri, arama dizinleme ve şifreleme anahtarı doğrulamaları etkilenmez |
 | Otora Monitor | Medya oturumu listesini ekran kapalıyken en fazla 60 saniye, boştayken 15 saniye, oynatma sırasında 2 saniye yeniden kullanır; oturum değişiklikleri önbelleği anında geçersiz kılar |
 | MicroG (Morphe) | Ekran açıkken bağlantı denetimlerini (heartbeat) en az 15 dakika, yeniden denemeleri en az 5 dakika sonrasına zamanlar. Ekran kapalıyken bu alt sınırları sırasıyla 30 ve 15 dakikaya çıkarır ve cihaz uyanmalarını bastırır. Yeniden bağlanma ve bildirimler gecikebilir |
+| Güvenli Klasör (MicroG) / SystemUI | Güvenli Klasör’ün tüm pencereleri gizlendikten 4 saniye veya ekran kapandıktan 2,5 saniye sonra yalnızca klasördeki MicroG (Morphe) zorla durdurulur. Bölünmüş ekranda veya açılır pencerede görünürken durdurulmaz. Ana profil (kullanıcı 0) etkilenmez. Uyumlu bir uygulama yeniden açılana kadar bildirim gelmeyebilir. |
 | Threads ve Instagram | Tanılama yüklemelerini en az 6 saat erteler ve raporlama işlerini engeller. Instagram'da ayrıca Reels ön yüklemesini ve seçili periyodik anlık bildirim kontrollerini engeller; aynı arka plan veri çekme işinin yeniden zamanlanmasını 2 saatte bir ile sınırlar |
 | Samsung Health | Seçili rapor ve senkronizasyon alarmlarının cihazı uyandırmasını önler ve ekran kapalıyken bunları en az 4 saat erteler. Günlük işleme, su tüketimi önerileri, ana sayfa raporları ve yiyecek/su rozeti güncellemelerini engeller. Adım sayma ve sağlık verisi senkronizasyon işleri etkin kalır |
 | ChatGPT | Tüm etkinlikler kapatıldığında yeni konum isteklerini engeller ve raporlamayı sınırlar. Uzak oturum hizmetleri çalışmaya devam eder |
@@ -48,7 +49,7 @@ Ayarlara veya önbelleğe alınmış analiz sonuçlarına ihtiyaç duyan hook ba
 | Reddit | Arka plan alarm uyanmalarını azaltır; analizleri, deney senkronizasyonunu ve seçili öneri güncellemelerini engeller |
 | X (Twitter) | Arka plan uyanmalarını azaltır; kullanım raporlarını, yüklü uygulama kontrollerini ve analiz temizliğini engeller. Gizliyken veya ekran kapalıyken aynı işin yeniden zamanlanmasını 30 dakikada bir ile sınırlar |
 | YouTube ve YouTube (Morphe) | Tanılama yüklemelerini, arka planda oynatma cihazı taramalarını ve arama önerisi indirmelerini engeller. Bildirim kaydı, çevrimdışı videolar ve ayar senkronizasyonu etkilenmez |
-| Arka plan GPU ve yerel yığın temizliği (LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Ayarlar, MacroDroid, Samsung Email) | Tüm pencereler ekrandan ayrıldıktan 1,5 saniye sonra serbest bırakılmamış GPU dokularını, glif önbelleklerini, gizli işleme bağlamlarını ve boş Scudo yerel yığınını geri kazanır (Google gizli yer paylaşımı pencerelerini de işler) |
+| Arka plan GPU ve yerel yığın temizliği (Sesame, LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Ayarlar, MacroDroid, Samsung Email) | Tüm pencereler ekrandan ayrıldıktan 1,5 saniye sonra serbest bırakılmamış GPU dokularını, glif önbelleklerini, gizli işleme bağlamlarını ve boş Scudo yerel yığınını geri kazanır (Google gizli yer paylaşımı pencerelerini de işler) |
 
 Govee'nin başlatma korumasıyla çakışmamak için hazırlık yalnızca uygulama başlatmayı tamamladıktan sonra başlar. Bu noktadan önce başlamış keşifler bir sonraki kayıttan itibaren etkilenir.
 
@@ -64,7 +65,7 @@ Weathernews düzeltmesi, hook'lar yüklendikten sonraki sensör ayarı değişik
 
 Arka plan GPU ve yerel yığın temizliği yalnızca hedef uygulamanın tüm pencereleri gizlendiğinde çalışır. Arka plan sesi, Pencere İçinde Pencere (PiP), bildirimler ve uygulama durumu korunur. 1,5 saniyelik gecikme, Samsung'un arka plan dondurucusu işlemi askıya almadan önce temizliğin tamamlanmasını sağlar.
 
-LINE'dan YouTube (Morphe)'ye kadar olan 12 uygulama standart Android çerçeve API'lerini kullanır ve uygulama içi kod analizini atlar. Kullanılabilir olan yerlerde GPU temizliği ayrı bir anahtara sahiptir.
+LINE'dan YouTube (Morphe)'ye kadar olan 13 uygulama standart Android çerçeve API'lerini kullanır ve uygulama içi kod analizini atlar. Kullanılabilir olan yerlerde GPU temizliği ayrı bir anahtara sahiptir.
 
 İş engelleme etkinleştirildiğinde modül, uygulama başlatılırken WorkManager işleri dahil eşleşen bekleyen işleri de iptal eder. Anahtarı kapatmak iptal edilen işleri geri yüklemez. Güncellemeler veya senkronizasyon gecikiyorsa ilgili seçeneği kapatıp uygulamayı yeniden başlatın.
 
@@ -92,7 +93,7 @@ Sabit bir pil veya bellek tasarrufu yüzdesi garanti edilmez. Geçmiş test notl
 2. App Battery Tools içinde **Durum** sekmesini açın ve analizin tamamlandığını doğrulayın.
 3. Hedef uygulamaları yeniden başlatın. İşletim sistemini yeniden başlatmak gerekmez.
 
-**Uygulamalar** sekmesinde genel bir anahtar ve uygulamaya özel anahtarlar yer alır. Windows ile Bağlantı'nın yedi seçeneğini, Simeji'nin ANR izleme ve bellek temizliğini ve Dynamic Island seçeneklerini bağımsız olarak açıp kapatabilirsiniz. Değişiklikler etkilenen uygulama yeniden başlatıldıktan sonra geçerli olur.
+**Uygulamalar** sekmesinde genel bir anahtar ve uygulamaya özel anahtarlar yer alır. Windows ile Bağlantı'nın yedi seçeneğini, Simeji'nin ANR izleme ve bellek temizliğini ve Dynamic Island seçeneklerini bağımsız olarak açıp kapatabilirsiniz. Değişiklikleri uygulamak için ilgili uygulamayı yeniden başlatın. Modül SystemUI’ye yüklüyse Güvenli Klasör ayarları hemen uygulanır.
 
 ### Çökme koruması (CrashGuard)
 

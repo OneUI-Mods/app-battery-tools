@@ -1,6 +1,6 @@
 package net.ryuya_dev.appbatterytools
 
-/** Wi-Fi 切断時は要求を残し、明示停止と現在の登録の失敗時にだけ破棄する。 */
+/** 探索の一時停止中は要求を残し、明示停止と現在の登録の失敗時にだけ破棄する。 */
 internal class ScanRegistry<K, V>(private val capacity: Int = 32) {
     class Entry<V>(val request: V, val active: Boolean)
 
@@ -8,7 +8,7 @@ internal class ScanRegistry<K, V>(private val capacity: Int = 32) {
 
     fun contains(key: K) = entries.containsKey(key)
 
-    /** 同じコールバックの再利用や Wi-Fi 復帰でも、登録ごとに別の参照で照合する。 */
+    /** 同じコールバックの再利用や探索再開でも、登録ごとに別の参照で照合する。 */
     fun generation(key: K): Entry<V>? = entries[key]
 
     fun removeIfCurrent(key: K, expected: Entry<V>): Boolean {
@@ -31,10 +31,10 @@ internal class ScanRegistry<K, V>(private val capacity: Int = 32) {
 
     fun remove(key: K) = entries.remove(key)
 
-    fun transition(connected: Boolean): List<Pair<K, V>> = entries.mapNotNull { (key, entry) ->
-        if (entry.active == connected) null
+    fun transition(allowed: Boolean): List<Pair<K, V>> = entries.mapNotNull { (key, entry) ->
+        if (entry.active == allowed) null
         else {
-            entries[key] = Entry(entry.request, connected)
+            entries[key] = Entry(entry.request, allowed)
             key to entry.request
         }
     }

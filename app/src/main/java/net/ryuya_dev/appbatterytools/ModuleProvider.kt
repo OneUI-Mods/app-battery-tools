@@ -125,7 +125,7 @@ class ModuleProvider : ContentProvider() {
     private fun prepare(target: Targets.Target, host: Host?): GenerationStore.Result =
         slots.getValue(target.packageName).prepare(
             (host as? Identity)?.generation,
-            constantContract = target.rule == FrameworkBatteryPolicy.RULE,
+            constantContract = target.isFrameworkOnly,
             protection = (host as? Protected)?.mechanism,
         ) {
             check(host is Identity)
@@ -174,6 +174,13 @@ class ModuleProvider : ContentProvider() {
             val edit = appContext().getSharedPreferences("settings", 0).edit()
             input.keySet().forEach { edit.putBoolean(it, input.getBoolean(it)) }
             check(edit.commit())
+            notify(SETTINGS_URI)
+            return Bundle.EMPTY
+        }
+        if (method == "notify_settings") {
+            require(uid == 0 || uid == Process.myUid())
+            require(arg != null && arg in Targets.optionKeys)
+            notify(settingsUri(arg))
             return Bundle.EMPTY
         }
         if (method == "reset") {
@@ -231,6 +238,8 @@ class ModuleProvider : ContentProvider() {
                         "removal_requested",
                         "error",
                         "wifi_paused",
+                        "bg_paused",
+                        "ble_blocked",
                         "wifi_active",
                         "cleanup_partial",
                         "guard_blocked",
@@ -264,7 +273,9 @@ class ModuleProvider : ContentProvider() {
         return Bundle().apply {
             putBoolean("enabled", prefs.getBoolean("enabled", true))
             putLong(KEY_RESET_EPOCH, epoch)
-            target.options.forEach { putBoolean(it.key, prefs.getBoolean(it.key, true)) }
+            target.options.forEach {
+                putBoolean(it.key, prefs.getBoolean(it.key, it.defaultEnabled))
+            }
             putString("discovery", data.discoveryState)
             putInt("searches", slots.getValue(target.packageName).searches.get())
             putBoolean("ready", data.state == "ready")
@@ -330,9 +341,12 @@ class ModuleProvider : ContentProvider() {
         const val KEY_RESET_EPOCH = "reset_epoch"
         val URI: Uri = Uri.parse("content://${Targets.AUTHORITY}")
         val DISCOVERY_URI: Uri = URI.buildUpon().appendPath("discovery").build()
+        val SETTINGS_URI: Uri = URI.buildUpon().appendPath("settings").build()
         val DIAGNOSTIC_URI: Uri = URI.buildUpon().appendPath("diagnostic").build()
 
         fun discoveryUri(name: String): Uri = Uri.withAppendedPath(DISCOVERY_URI, name)
+
+        fun settingsUri(name: String): Uri = Uri.withAppendedPath(SETTINGS_URI, name)
 
         fun diagnosticUri(name: String): Uri = Uri.withAppendedPath(DIAGNOSTIC_URI, name)
     }

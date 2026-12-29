@@ -43,7 +43,7 @@ class FrameworkBatteryPolicyTest {
         )
         for (target in Targets.all) assertEquals(
             target.packageName,
-            target.isFrameworkOnly,
+            target.isFrameworkOnly && target.packageName != Targets.SESAME,
             target.certificate.isEmpty(),
         )
         assertFalse(

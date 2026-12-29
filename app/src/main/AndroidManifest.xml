@@ -18,6 +18,7 @@
         <package android:name="jp.naver.line.android" />
         <package android:name="app.otora.monitor" />
         <package android:name="app.morphe.android.gms" />
+        <package android:name="com.android.systemui" />
         <package android:name="com.instagram.barcelona" />
         <package android:name="com.instagram.android" />
         <package android:name="com.sec.android.app.shealth" />

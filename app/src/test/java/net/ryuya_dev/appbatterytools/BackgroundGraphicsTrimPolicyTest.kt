@@ -77,7 +77,7 @@ class BackgroundGraphicsTrimPolicyTest {
             listOf(
                 Targets.WINDOWS,
                 Targets.GOVEE,
-                Targets.SESAME,
+                Targets.SYSTEMUI,
                 Targets.ECOVACS,
                 Targets.LANDROP,
                 Targets.WEATHER,

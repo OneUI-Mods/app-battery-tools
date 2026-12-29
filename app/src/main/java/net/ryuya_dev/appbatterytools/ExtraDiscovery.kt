@@ -17,6 +17,8 @@ internal object ExtraDiscovery {
             return mapOf("contract" to "android-ble-wifi")
         if (packageName == Targets.WALLPAPER) return mapOf("contract" to "android-wallpaper-trim")
         when (Targets.find(packageName)?.rule) {
+            SecureFolderMicrogPolicy.RULE ->
+                return mapOf("contract" to SecureFolderMicrogPolicy.CONTRACT)
             FrameworkBatteryPolicy.RULE ->
                 return mapOf("contract" to FrameworkBatteryPolicy.CONTRACT)
             BackgroundGraphicsTrimPolicy.RULE ->

@@ -6,7 +6,7 @@
   <string name="setup">Vector에서 이 모듈을 켜고 사용 중인 앱을 선택하세요. ‘상태’ 탭에서 준비가 완료된 것을 확인한 후 선택한 앱을 다시 시작하세요. 기기를 다시 시작할 필요는 없습니다.</string>
   <string name="digi_fix">지역 알림이 꺼져 있을 때 불필요한 위치 확인 중지</string>
   <string name="digi_detail">지역 알림이 꺼져 있으면 지역 알림용 위치 서비스가 시작되지 않도록 하고, 서비스 종료 시 위치 콜백 등록을 해제합니다. 지역 알림이 켜져 있을 때의 위치 확인, 지도, 전화 차단 기능은 그대로 유지됩니다.</string>
-  <string name="restart_hint">변경 사항은 선택한 앱을 다시 시작하면 적용됩니다. 이 기능을 끄면 다음에 앱을 실행할 때 원래대로 작동합니다.</string>
+  <string name="restart_hint">변경 사항은 대상 앱을 다시 시작하면 적용됩니다. 모듈이 SystemUI에 로드되어 있으면 보안 폴더 설정이 즉시 적용됩니다.</string>
   <string name="discovery_title">분석 및 후킹 상태</string>
   <string name="refresh">새로고침</string>
   <string name="discovery_detail">후킹 대상 검색 결과는 이 앱에, 호출자 분석 결과는 대상 앱의 코드 캐시에 저장됩니다. 백그라운드에서 주기적으로 확인하지 않습니다.</string>
@@ -58,7 +58,11 @@
   <string name="homeassistant_location">백그라운드 위치 업데이트를 한꺼번에 받기</string>
   <string name="homeassistant_detail">위치 업데이트 간격을 5분(최소 1분), 최소 이동 거리를 50m로 설정합니다. 위치 정보를 모아서 전달하므로 업데이트가 최대 15분 늦어질 수 있습니다. 구역 진입 및 이탈, 고정밀 모드, 일회성 위치 요청 설정은 그대로 유지됩니다.</string>
   <string name="ble_wifi">Wi-Fi에 연결되지 않았을 때 블루투스 검색 일시 중지</string>
-  <string name="ble_wifi_detail">Wi-Fi에 연결되지 않은 동안 이 앱의 저전력 블루투스(BLE) 검색을 일시 중지합니다. Wi-Fi에 다시 연결되면 검색을 재개하지만, 그동안 앱이 직접 중지한 검색은 재개하지 않습니다. 기존 블루투스 연결은 유지됩니다. 모바일 데이터만 사용할 때는 기기 검색과 자동 잠금 해제를 사용하지 못할 수 있습니다.</string>
+  <string name="sesame_bg_ble">앱이 보이지 않을 때 블루투스 검색 중지</string>
+  <string name="sesame_ble_off">블루투스 검색 항상 중지</string>
+  <string name="sesame_detail">앱이 보이지 않거나 화면이 꺼졌을 때와 Wi-Fi에 연결되지 않았을 때의 BLE 검색을 각각 제한할 수 있습니다. 모든 제한이 풀리면 취소되지 않은 검색만 재개합니다. Wi-Fi 허브만 사용하는 경우 앱이 보일 때도 검색을 중지할 수 있습니다(기본값은 꺼짐). 검색을 중지하면 자동 잠금 해제가 작동하지 않을 수 있습니다. 모든 창이 사라진 후 1.5초 뒤에 GPU 및 글리프 캐시를 비웁니다.</string>
+  <string name="state_ble_bg_paused">앱이 보이지 않거나 화면이 꺼져 있어 블루투스 검색 일시 중지</string>
+  <string name="state_ble_blocked">블루투스 검색 항상 차단 중</string>
   <string name="eq_events">오디오 출력 경로 계산 결과 재사용</string>
   <string name="eq_detail">같은 출력 장치의 식별 정보와 검증 결과를 재사용합니다. 기기 전환, 오디오 처리, 출력 장치 모니터링, 제어 파일 업데이트, 연결 상태 확인 주기는 그대로 유지됩니다.</string>
   <string name="ecovacs_release">Matter 컨트롤러 종료 후 멀티캐스트 잠금 해제</string>
@@ -103,6 +107,9 @@
   <string name="otora_media_session_cache_detail">화면이 꺼져 있으면 목록을 최대 60초간 재사용합니다. 화면이 켜져 있으면 재생이 중지된 동안에는 최대 15초, 재생 중에는 최대 2초간 재사용합니다. 세션이 변경되면 즉시 캐시를 지웁니다.</string>
   <string name="microg_mcs_heartbeat">연결 확인 및 재시도 간격 늘리기</string>
   <string name="microg_mcs_heartbeat_detail">화면이 켜져 있으면 최소 15분 후에 연결 상태를 확인하고 최소 5분 후에 다시 연결을 시도하도록 예약합니다. 화면이 꺼져 있으면 최소 대기 시간을 각각 30분과 15분으로 늘리고 알람이 기기를 깨우지 않도록 합니다. 재연결과 알림이 늦어질 수 있습니다.</string>
+  <string name="secure_folder_microg_name">보안 폴더 (MicroG)</string>
+  <string name="secure_folder_microg_only">보안 폴더가 보일 때만 폴더 내 MicroG 실행</string>
+  <string name="secure_folder_microg_detail">보안 폴더의 모든 창이 사라진 후 4초 뒤 또는 화면이 꺼진 후 2.5초 뒤에 폴더 내 MicroG(Morphe)만 강제 종료합니다. 분할 화면이나 팝업으로 보이는 동안에는 종료하지 않습니다. 기본 프로필(사용자 0)에는 영향을 주지 않습니다. 호환 앱을 다시 실행할 때까지 알림이 오지 않을 수 있습니다.</string>
   <string name="barcelona_telemetry_alarms">진단 데이터 전송 및 관련 작업 제한</string>
   <string name="barcelona_telemetry_alarms_detail">일부 업로드 알람을 최소 6시간 뒤로 미루고 기기를 깨우지 않도록 합니다. 관련 보고 작업도 차단합니다.</string>
   <string name="instagram_telemetry_alarms">진단 데이터 전송 및 백그라운드 새로고침 제한</string>

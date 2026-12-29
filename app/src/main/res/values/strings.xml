@@ -6,7 +6,7 @@
   <string name="setup">Enable this module in Vector and select the apps you use. Wait for preparation in Status, then restart those apps. No OS restart is required.</string>
   <string name="digi_fix">Stop unnecessary location while area notifications are off</string>
   <string name="digi_detail">Prevents the area location service from starting while its setting is OFF, and releases its callbacks on termination. Enabled area notifications, maps and call screening retain original behavior.</string>
-  <string name="restart_hint">Changes apply after restarting the selected app. Switching off restores its original behavior on the next start.</string>
+  <string name="restart_hint">Restart the affected app to apply changes. Secure Folder settings take effect immediately once the module is loaded in SystemUI.</string>
   <string name="discovery_title">Discovery and hook status</string>
   <string name="refresh">Refresh</string>
   <string name="discovery_detail">Hook discovery results stay in this app. Caller analysis results are stored in the target app’s code cache. No polling service runs.</string>
@@ -58,7 +58,11 @@ Last cleanup: %3$d callbacks
   <string name="homeassistant_location">Batch background location updates</string>
   <string name="homeassistant_detail">Requests updates every 5 minutes, at least 1 minute and 50 m apart. Batching can delay delivery by up to 15 minutes. Zone entry and exit, high accuracy mode and one-time requests keep their settings.</string>
   <string name="ble_wifi">Pause Bluetooth scanning when Wi-Fi is disconnected</string>
-  <string name="ble_wifi_detail">Pauses this app’s BLE discovery while disconnected from Wi-Fi. Requested scans resume when Wi-Fi reconnects; scans explicitly stopped in the meantime stay stopped. Existing Bluetooth connections are retained. Discovery and automatic unlock may be unavailable while using only mobile data.</string>
+  <string name="sesame_bg_ble">Pause Bluetooth scanning when the app is hidden</string>
+  <string name="sesame_ble_off">Always block Bluetooth scanning</string>
+  <string name="sesame_detail">Pause BLE scans when the app is hidden or the screen is off, or separately when Wi-Fi is disconnected. Only pending scans resume once all restrictions clear. For Wi-Fi hub control, you can block scans even while the app is visible (off by default). Blocking scans may prevent automatic unlocking. GPU and glyph caches are cleared 1.5 seconds after all windows are hidden.</string>
+  <string name="state_ble_bg_paused">Bluetooth scanning paused while the app is hidden or the screen is off</string>
+  <string name="state_ble_blocked">Bluetooth scanning always blocked</string>
   <string name="eq_events">Reuse repeated output-route calculations</string>
   <string name="eq_detail">Reuses the same output identifier and validation calculations. Device changes, audio processing, output monitoring, control-file updates and heartbeat timing remain unchanged.</string>
   <string name="ecovacs_release">Release the Matter multicast lock after controller shutdown</string>
@@ -103,6 +107,9 @@ Hook: %2$s
   <string name="otora_media_session_cache_detail">Reuses results for up to 60 seconds with the screen off, 15 seconds when idle, or 2 seconds during playback. A session change clears the cache immediately.</string>
   <string name="microg_mcs_heartbeat">Space out connection checks and retries</string>
   <string name="microg_mcs_heartbeat_detail">With the screen on, schedules heartbeats at least 15 minutes ahead and retries at least 5 minutes ahead. With the screen off, these minimums increase to 30 and 15 minutes respectively, and the alarms do not wake the device. Reconnection and notifications may be delayed.</string>
+  <string name="secure_folder_microg_name">Secure Folder (MicroG)</string>
+  <string name="secure_folder_microg_only">Run MicroG in Secure Folder only while the folder is visible</string>
+  <string name="secure_folder_microg_detail">Force-stop only MicroG (Morphe) in Secure Folder 4 seconds after all its windows are hidden or 2.5 seconds after the screen turns off. Visible split-screen and pop-up windows keep the folder active. The main profile (user 0) is unaffected. Notifications may pause until a compatible app starts again.</string>
   <string name="barcelona_telemetry_alarms">Limit diagnostic uploads and jobs</string>
   <string name="barcelona_telemetry_alarms_detail">Delays selected upload alarms by at least 6 hours without waking the device and blocks related reporting jobs.</string>
   <string name="instagram_telemetry_alarms">Limit diagnostic uploads and background refresh</string>

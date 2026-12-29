@@ -6,7 +6,7 @@
   <string name="setup">Bu modülü Vector içinde etkinleştirin ve kullandığınız uygulamaları seçin. Durum sekmesinde hazırlığın tamamlanmasını bekleyin, ardından bu uygulamaları yeniden başlatın. İşletim sistemini yeniden başlatmanız gerekmez.</string>
   <string name="digi_fix">Bölge bildirimleri kapalıyken gereksiz konum kullanımını durdur</string>
   <string name="digi_detail">Bölge bildirimi ayarı KAPALI iken bölge konum hizmetinin başlamasını önler ve sonlanırken geri çağrılarını serbest bırakır. Etkin bölge bildirimleri, haritalar ve arama filtreleme özgün davranışını korur.</string>
-  <string name="restart_hint">Değişiklikler seçilen uygulama yeniden başlatıldıktan sonra uygulanır. Kapatıldığında bir sonraki başlatmada özgün davranış geri döner.</string>
+  <string name="restart_hint">Değişiklikleri uygulamak için ilgili uygulamayı yeniden başlatın. Modül SystemUI’ye yüklüyse Güvenli Klasör ayarları hemen uygulanır.</string>
   <string name="discovery_title">Keşif ve kanca durumu</string>
   <string name="refresh">Yenile</string>
   <string name="discovery_detail">Kanca keşif sonuçları bu uygulamada saklanır. Çağıran analiz sonuçları hedef uygulamanın kod önbelleğinde tutulur. Arka planda yoklama hizmeti çalışmaz.</string>
@@ -58,7 +58,11 @@ Son temizlik: %3$d geri çağrı
   <string name="homeassistant_location">Arka plan konum güncellemelerini toplu gönder</string>
   <string name="homeassistant_detail">En az 1 dakika ve 50 m aralıkla her 5 dakikada bir güncelleme ister. Toplu gönderim teslimatı 15 dakikaya kadar geciktirebilir. Bölge giriş/çıkışları, yüksek doğruluk modu ve tek seferlik istekler ayarlarını korur.</string>
   <string name="ble_wifi">Wi-Fi bağlı değilken Bluetooth taramasını duraklat</string>
-  <string name="ble_wifi_detail">Wi-Fi bağlantısı kesildiğinde bu uygulamanın BLE keşfini duraklatır. Wi-Fi yeniden bağlandığında istenen taramalar devam eder; bu arada açıkça durdurulan taramalar durmuş kalır. Mevcut Bluetooth bağlantıları korunur. Yalnızca mobil veri kullanılırken keşif ve otomatik kilit açma kullanılamayabilir.</string>
+  <string name="sesame_bg_ble">Uygulama görünmediğinde Bluetooth taramasını duraklat</string>
+  <string name="sesame_ble_off">Bluetooth taramasını her zaman engelle</string>
+  <string name="sesame_detail">Uygulama görünmediğinde veya ekran kapalıyken BLE taramasını duraklatabilir, Wi-Fi bağlantısı yokken taramayı duraklatmayı ayrıca seçebilirsiniz. Tüm kısıtlamalar kalktığında yalnızca iptal edilmemiş taramalar sürdürülür. Sadece Wi-Fi merkezi kullanıyorsanız uygulama görünürken bile taramayı engelleyebilirsiniz (varsayılan olarak kapalıdır). Bu, otomatik kilit açmayı engelleyebilir. Tüm pencereler gizlendikten 1,5 saniye sonra GPU ve glif önbellekleri temizlenir.</string>
+  <string name="state_ble_bg_paused">Uygulama görünmediği veya ekran kapalı olduğu için Bluetooth taraması duraklatıldı</string>
+  <string name="state_ble_blocked">Bluetooth taraması her zaman engelleniyor</string>
   <string name="eq_events">Tekrarlanan çıkış rotası hesaplamalarını yeniden kullan</string>
   <string name="eq_detail">Aynı çıkış kimliğini ve doğrulama hesaplamalarını yeniden kullanır. Cihaz değişiklikleri, ses işleme, çıkış izleme, kontrol dosyası güncellemeleri ve kalp atışı zamanlaması değişmez.</string>
   <string name="ecovacs_release">Denetleyici kapandıktan sonra Matter çoklu yayın kilidini serbest bırak</string>
@@ -103,6 +107,9 @@ Kanca: %2$s
   <string name="otora_media_session_cache_detail">Ekran kapalıyken en fazla 60 saniye, boştayken 15 saniye veya oynatma sırasında 2 saniye boyunca sonuçları yeniden kullanır. Oturum değişikliği önbelleği hemen temizler.</string>
   <string name="microg_mcs_heartbeat">Bağlantı kontrolleri ve yeniden denemeler arasındaki süreyi uzat</string>
   <string name="microg_mcs_heartbeat_detail">Ekran açıkken kalp atışlarını en az 15 dakika, yeniden denemeleri en az 5 dakika sonraya zamanlar. Ekran kapalıyken bu alt sınırlar sırasıyla 30 ve 15 dakikaya çıkar ve alarmlar cihazı uyandırmaz. Yeniden bağlanma ve bildirimler gecikebilir.</string>
+  <string name="secure_folder_microg_name">Güvenli Klasör (MicroG)</string>
+  <string name="secure_folder_microg_only">Güvenli Klasör’deki MicroG’yi yalnızca klasör görünürken çalıştır</string>
+  <string name="secure_folder_microg_detail">Güvenli Klasör’ün tüm pencereleri gizlendikten 4 saniye veya ekran kapandıktan 2,5 saniye sonra yalnızca klasördeki MicroG (Morphe) zorla durdurulur. Bölünmüş ekranda veya açılır pencerede görünürken durdurulmaz. Ana profil (kullanıcı 0) etkilenmez. Uyumlu bir uygulama yeniden açılana kadar bildirim gelmeyebilir.</string>
   <string name="barcelona_telemetry_alarms">Tanılama yüklemelerini ve görevleri sınırla</string>
   <string name="barcelona_telemetry_alarms_detail">Seçili yükleme alarmlarını cihazı uyandırmadan en az 6 saat erteler ve ilgili raporlama görevlerini engeller.</string>
   <string name="instagram_telemetry_alarms">Tanılama yüklemelerini ve arka plan yenilemesini sınırla</string>

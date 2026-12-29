@@ -6,7 +6,7 @@
   <string name="setup">Ative este módulo no Vector e selecione os apps que você usa. Aguarde a preparação em Status e reinicie esses apps. Não é necessário reiniciar o sistema.</string>
   <string name="digi_fix">Interromper localização desnecessária com notificações de área desativadas</string>
   <string name="digi_detail">Impede que o serviço de localização de área seja iniciado enquanto a opção estiver DESATIVADA e libera seus retornos de chamada ao encerrar. Notificações de área ativadas, mapas e triagem de chamadas mantêm o comportamento original.</string>
-  <string name="restart_hint">As alterações entram em vigor após reiniciar o app selecionado. Desativar restaura o comportamento original na próxima abertura.</string>
+  <string name="restart_hint">Reinicie o app afetado para aplicar as alterações. Com o módulo carregado no SystemUI, os ajustes da Pasta Segura entram em vigor imediatamente.</string>
   <string name="discovery_title">Status da descoberta e dos hooks</string>
   <string name="refresh">Atualizar</string>
   <string name="discovery_detail">Os resultados da descoberta de hooks ficam neste app. Os resultados da análise de chamadas são armazenados no cache de código do app de destino. Nenhum serviço de sondagem fica em execução.</string>
@@ -58,7 +58,11 @@ Hook: %2$s
   <string name="homeassistant_location">Agrupar atualizações de localização em segundo plano</string>
   <string name="homeassistant_detail">Solicita atualizações a cada 5 minutos, com pelo menos 1 minuto e 50 m de intervalo. O agrupamento pode atrasar o envio em até 15 minutos. Entrada e saída de zonas, modo de alta precisão e solicitações pontuais mantêm suas configurações.</string>
   <string name="ble_wifi">Pausar busca por Bluetooth quando o Wi-Fi estiver desconectado</string>
-  <string name="ble_wifi_detail">Pausa a descoberta BLE deste app enquanto estiver desconectado do Wi-Fi. As buscas solicitadas retomam quando o Wi-Fi reconectar; buscas interrompidas explicitamente permanecem paradas. Conexões Bluetooth existentes são mantidas. A descoberta e o desbloqueio automático podem ficar indisponíveis usando apenas dados móveis.</string>
+  <string name="sesame_bg_ble">Pausar a busca por Bluetooth quando o app estiver oculto</string>
+  <string name="sesame_ble_off">Bloquear sempre a busca por Bluetooth</string>
+  <string name="sesame_detail">É possível pausar a busca BLE quando o app estiver oculto ou a tela estiver desligada e, separadamente, quando não houver conexão Wi-Fi. Ao fim das restrições, só as buscas não canceladas são retomadas. Se você usa apenas o hub Wi-Fi, pode bloquear a busca mesmo com o app visível (desativado por padrão). O bloqueio pode impedir o desbloqueio automático. Os caches de GPU e de glifos são liberados 1,5 segundo após todas as janelas ficarem ocultas.</string>
+  <string name="state_ble_bg_paused">Busca por Bluetooth pausada porque o app está oculto ou a tela está desligada</string>
+  <string name="state_ble_blocked">Busca por Bluetooth sempre bloqueada</string>
   <string name="eq_events">Reutilizar cálculos repetidos de rota de saída</string>
   <string name="eq_detail">Reutiliza o mesmo identificador de saída e cálculos de validação. Mudanças de dispositivo, processamento de áudio, monitoramento de saída, atualizações de arquivos de controle e intervalos de heartbeat permanecem inalterados.</string>
   <string name="ecovacs_release">Liberar o bloqueio multicast do Matter após encerrar o controlador</string>
@@ -103,6 +107,9 @@ Hook: %2$s
   <string name="otora_media_session_cache_detail">Reutiliza resultados por até 60 segundos com a tela desligada, 15 segundos ocioso ou 2 segundos durante a reprodução. Qualquer alteração de sessão limpa o cache imediatamente.</string>
   <string name="microg_mcs_heartbeat">Espaçar verificações de conexão e novas tentativas</string>
   <string name="microg_mcs_heartbeat_detail">Com a tela ligada, agenda heartbeats com intervalo mínimo de 15 minutos e novas tentativas de pelo menos 5 minutos. Com a tela desligada, esses mínimos sobem para 30 e 15 minutos, respectivamente, e os alarmes não despertam o dispositivo. Reconexão e notificações podem sofrer atrasos.</string>
+  <string name="secure_folder_microg_name">Pasta Segura (MicroG)</string>
+  <string name="secure_folder_microg_only">Executar o MicroG da Pasta Segura somente enquanto ela estiver visível</string>
+  <string name="secure_folder_microg_detail">Força a parada apenas do MicroG (Morphe) da Pasta Segura 4 segundos após todas as janelas da pasta ficarem ocultas ou 2,5 segundos após a tela apagar. Janelas visíveis em tela dividida ou pop-up mantêm o MicroG ativo. O perfil principal (usuário 0) não é afetado. As notificações podem ser interrompidas até a próxima abertura de um app compatível.</string>
   <string name="barcelona_telemetry_alarms">Limitar envios de diagnóstico e tarefas</string>
   <string name="barcelona_telemetry_alarms_detail">Adia alarmes de envio selecionados por pelo menos 6 horas sem despertar o dispositivo e bloqueia tarefas de relatório relacionadas.</string>
   <string name="instagram_telemetry_alarms">Limitar envios de diagnóstico e atualizações em segundo plano</string>

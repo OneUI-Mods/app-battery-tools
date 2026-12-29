@@ -6,7 +6,7 @@
   <string name="setup">Aktifkan modul ini di Vector lalu pilih aplikasi yang Anda gunakan. Tunggu persiapan di tab Status, lalu mulai ulang aplikasi tersebut. Tidak perlu memulai ulang OS.</string>
   <string name="digi_fix">Hentikan lokasi yang tidak perlu saat notifikasi area nonaktif</string>
   <string name="digi_detail">Mencegah layanan lokasi area berjalan saat pengaturannya NONAKTIF dan melepaskan callback-nya saat berhenti. Notifikasi area yang aktif, peta, dan penyaringan panggilan tetap bekerja seperti biasa.</string>
-  <string name="restart_hint">Perubahan berlaku setelah memulai ulang aplikasi yang dipilih. Menonaktifkan akan mengembalikan perilaku asli pada peluncuran berikutnya.</string>
+  <string name="restart_hint">Mulai ulang aplikasi terkait untuk menerapkan perubahan. Jika modul sudah dimuat di SystemUI, pengaturan Folder Aman langsung berlaku.</string>
   <string name="discovery_title">Status penemuan dan hook</string>
   <string name="refresh">Segarkan</string>
   <string name="discovery_detail">Hasil penemuan hook disimpan di aplikasi ini. Hasil analisis pemanggil disimpan di cache kode aplikasi target. Tidak ada layanan polling yang berjalan.</string>
@@ -58,7 +58,11 @@ Pembersihan terakhir: %3$d callback
   <string name="homeassistant_location">Gabungkan pembaruan lokasi latar belakang secara berkala</string>
   <string name="homeassistant_detail">Meminta pembaruan setiap 5 menit dengan jarak minimal 1 menit dan 50 m. Pengelompokan dapat menunda pengiriman hingga 15 menit. Masuk/keluar zona, mode akurasi tinggi, dan permintaan satu kali tetap mempertahankan pengaturannya.</string>
   <string name="ble_wifi">Jeda pemindaian Bluetooth saat Wi-Fi terputus</string>
-  <string name="ble_wifi_detail">Menjeda penemuan BLE aplikasi ini saat terputus dari Wi-Fi. Pemindaian yang diminta berlanjut saat Wi-Fi tersambung kembali; pemindaian yang dihentikan secara eksplisit tetap berhenti. Koneksi Bluetooth yang sudah ada dipertahankan. Penemuan dan buka kunci otomatis mungkin tidak tersedia saat hanya menggunakan data seluler.</string>
+  <string name="sesame_bg_ble">Jeda pemindaian Bluetooth saat aplikasi tidak terlihat</string>
+  <string name="sesame_ble_off">Selalu blokir pemindaian Bluetooth</string>
+  <string name="sesame_detail">Anda dapat menjeda pemindaian BLE saat aplikasi tidak terlihat atau layar mati, serta secara terpisah saat Wi-Fi terputus. Setelah semua batasan berakhir, hanya pemindaian yang belum dibatalkan yang dilanjutkan. Jika hanya menggunakan hub Wi-Fi, Anda dapat memblokir pemindaian meskipun aplikasi terlihat (nonaktif secara default). Pemblokiran dapat mengganggu pembukaan kunci otomatis. Cache GPU dan glif dibersihkan 1,5 detik setelah semua jendela disembunyikan.</string>
+  <string name="state_ble_bg_paused">Pemindaian Bluetooth dijeda karena aplikasi tidak terlihat atau layar mati</string>
+  <string name="state_ble_blocked">Pemindaian Bluetooth selalu diblokir</string>
   <string name="eq_events">Gunakan kembali perhitungan rute output yang berulang</string>
   <string name="eq_detail">Menggunakan kembali pengidentifikasi output dan perhitungan validasi yang sama. Perubahan perangkat, pemrosesan audio, pemantauan output, pembaruan berkas kontrol, dan waktu heartbeat tetap tidak berubah.</string>
   <string name="ecovacs_release">Lepaskan kunci multicast Matter setelah pengontrol dimatikan</string>
@@ -103,6 +107,9 @@ Hook: %2$s
   <string name="otora_media_session_cache_detail">Menggunakan kembali hasil hingga 60 detik saat layar mati, 15 detik saat diam, atau 2 detik saat pemutaran. Perubahan sesi langsung menghapus cache.</string>
   <string name="microg_mcs_heartbeat">Perpanjang jeda pemeriksaan koneksi dan percobaan ulang</string>
   <string name="microg_mcs_heartbeat_detail">Saat layar menyala, menjadwalkan heartbeat minimal setiap 15 menit dan percobaan ulang minimal 5 menit. Saat layar mati, batas minimum ini naik menjadi 30 dan 15 menit, dan alarm tidak membangunkan perangkat. Penyambungan ulang dan notifikasi dapat tertunda.</string>
+  <string name="secure_folder_microg_name">Folder Aman (MicroG)</string>
+  <string name="secure_folder_microg_only">Jalankan MicroG di Folder Aman hanya saat folder terlihat</string>
+  <string name="secure_folder_microg_detail">Menghentikan paksa hanya MicroG (Morphe) di Folder Aman 4 detik setelah semua jendela folder disembunyikan atau 2,5 detik setelah layar mati. MicroG tetap berjalan selama jendela terlihat dalam mode layar terbagi atau pop-up. Profil utama (pengguna 0) tidak terpengaruh. Notifikasi mungkin tidak masuk hingga aplikasi yang kompatibel dibuka kembali.</string>
   <string name="barcelona_telemetry_alarms">Batasi unggahan diagnostik dan tugas latar belakang</string>
   <string name="barcelona_telemetry_alarms_detail">Menunda alarm unggahan terpilih minimal 6 jam tanpa membangunkan perangkat dan memblokir tugas pelaporan terkait.</string>
   <string name="instagram_telemetry_alarms">Batasi unggahan diagnostik dan penyegaran latar belakang</string>

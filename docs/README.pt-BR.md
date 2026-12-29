@@ -4,7 +4,7 @@
 
 A instalação requer um dispositivo `arm64-v8a` executando Android 15 (API 35) ou posterior.
 
-Um módulo Vector / Xposed que reduz o consumo desnecessário de bateria e memória em aplicativos selecionados. O App Battery Tools `v0.9.26` oferece suporte ao Android 15 a 17 (targetSdk 37), libxposed API 102 e localização completa em 10 idiomas.
+Um módulo Vector / Xposed que reduz o consumo desnecessário de bateria e memória em aplicativos selecionados. O App Battery Tools `v0.9.27` oferece suporte ao Android 15 a 17 (targetSdk 37), libxposed API 102 e localização completa em 10 idiomas.
 
 Você pode instalar ou atualizar a versão estável pelo [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) ou pelo [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest).
 
@@ -25,7 +25,7 @@ A inicialização de hooks que precisam de configurações ou resultados de aná
 | Keikyu App (京急アプリ) | Interrompe os dois alarmes periódicos do SDK de marketing usados para verificar alterações de permissão e reagendar alarmes |
 | Home Assistant | Solicita atualizações de localização em segundo plano a cada 5 minutos (mínimo de 1 minuto) com deslocamento mínimo de 50 m. O agrupamento pode atrasar as atualizações em até 15 minutos. Eventos de zona, modo de alta precisão e solicitações pontuais mantêm suas configurações originais |
 | Govee Home | Interrompe a descoberta BLE enquanto desconectado do Wi-Fi e a retoma ao reconectar |
-| Sesame (セサミ) | Interrompe a descoberta BLE enquanto desconectado do Wi-Fi e a retoma ao reconectar |
+| Sesame (セサミ) | Pausa a busca BLE com o app oculto ou a tela apagada e, separadamente, sem Wi-Fi. O bloqueio permanente vale mesmo com o app visível (desativado por padrão). Libera os caches de GPU e de glifos 1,5 segundo após todas as janelas ficarem ocultas |
 | Earpiece EQ | Reutiliza cálculos para IDs de dispositivo de saída idênticos e expressões regulares de validação |
 | ECOVACS HOME | Libera um bloqueio multicast dedicado após a parada do controlador Matter e o readquire quando reutilizado |
 | Weathernews | Interrompe temporizadores periódicos obsoletos quando o WxBeacon2 é desativado ou seu intervalo é alterado |
@@ -41,6 +41,7 @@ A inicialização de hooks que precisam de configurações ou resultados de aná
 | LINE | Bloqueia envios de logs, relatórios de uso e sincronizações periódicas de testes gratuitos e recomendações. Alarmes de chamadas e mensagens, backups de conversas, indexação de pesquisa e verificações de chaves de criptografia não são afetados |
 | Otora Monitor | Reutiliza a lista de sessões de mídia por até 60 segundos com a tela desligada, 15 segundos em repouso ou 2 segundos durante a reprodução; alterações de sessão invalidam o cache imediatamente |
 | MicroG (Morphe) | Com a tela ligada, agenda verificações de heartbeat com pelo menos 15 minutos de intervalo e novas tentativas com pelo menos 5 minutos. Com a tela desligada, aumenta esses mínimos para 30 e 15 minutos respectivamente e suprime despertares do dispositivo. Reconexões e notificações podem atrasar |
+| Pasta Segura (MicroG) / SystemUI | Força a parada apenas do MicroG (Morphe) da Pasta Segura 4 segundos após todas as janelas da pasta ficarem ocultas ou 2,5 segundos após a tela apagar. Janelas visíveis em tela dividida ou pop-up mantêm o MicroG ativo. O perfil principal (usuário 0) não é afetado. As notificações podem ser interrompidas até a próxima abertura de um app compatível. |
 | Threads e Instagram | Atrasa envios de diagnóstico em pelo menos 6 horas e bloqueia tarefas de relatórios. No Instagram, também bloqueia o pré-carregamento de Reels e verificações periódicas selecionadas de push, além de limitar o reagendamento da mesma busca em segundo plano a uma vez a cada 2 horas |
 | Samsung Health | Impede que alarmes selecionados de relatórios e sincronização acordem o dispositivo e os adia por pelo menos 4 horas com a tela desligada. Bloqueia processamento de logs, sugestões de hidratação, relatórios da tela inicial e atualizações de selos de alimentação e água. A contagem de passos e as tarefas de sincronização de dados de saúde permanecem ativadas |
 | ChatGPT | Suprime novas solicitações de localização quando todas as atividades estão encerradas e limita relatórios. Os serviços de sessão remota permanecem em execução |
@@ -48,7 +49,7 @@ A inicialização de hooks que precisam de configurações ou resultados de aná
 | Reddit | Reduz despertares por alarmes em segundo plano e bloqueia análises, sincronização de experimentos e atualizações selecionadas de recomendações |
 | X (Twitter) | Reduz despertares em segundo plano e bloqueia relatórios de uso, verificação de aplicativos instalados e limpeza de dados de análise. Limita o reagendamento da mesma tarefa a uma vez a cada 30 minutos quando oculto ou com a tela desligada |
 | YouTube e YouTube (Morphe) | Bloqueia envios de diagnóstico, varreduras em segundo plano por dispositivos de reprodução e downloads de sugestões de pesquisa. Registro de notificações, vídeos offline e sincronização de configurações não são afetados |
-| Limpeza de GPU e heap nativo em segundo plano (LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Configurações, MacroDroid, Samsung Email) | Libera texturas de GPU não liberadas, caches de glifos, contextos de renderização ocultos e heap nativo Scudo livre 1,5 segundo depois que todas as janelas saem da tela (o Google também trata janelas de sobreposição ocultas) |
+| Limpeza de GPU e heap nativo em segundo plano (Sesame, LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Configurações, MacroDroid, Samsung Email) | Libera texturas de GPU não liberadas, caches de glifos, contextos de renderização ocultos e heap nativo Scudo livre 1,5 segundo depois que todas as janelas saem da tela (o Google também trata janelas de sobreposição ocultas) |
 
 Para evitar conflitos com a proteção de inicialização do Govee, a preparação começa somente após o aplicativo concluir a inicialização. Descobertas já iniciadas antes desse ponto passam a ser afetadas a partir do próximo registro.
 
@@ -64,7 +65,7 @@ A correção do Weathernews entra em vigor nas alterações de configuração do
 
 A limpeza de GPU e heap nativo em segundo plano ocorre somente quando todas as janelas do aplicativo alvo estão ocultas. Áudio em segundo plano, Picture-in-Picture (PiP), notificações e estado do aplicativo permanecem intactos. O atraso de 1,5 segundo permite concluir a limpeza antes que o congelador em segundo plano da Samsung suspenda o processo.
 
-Os 12 aplicativos de LINE a YouTube (Morphe) usam APIs padrão do framework Android e dispensam análise do código do aplicativo. Onde disponível, a limpeza de GPU possui uma chave separada.
+Os 13 aplicativos de LINE a YouTube (Morphe) usam APIs padrão do framework Android e dispensam análise do código do aplicativo. Onde disponível, a limpeza de GPU possui uma chave separada.
 
 Quando o bloqueio de tarefas está ativado, o módulo também cancela tarefas pendentes correspondentes (incluindo tarefas do WorkManager) quando o aplicativo é iniciado. Desativar a chave não restaura tarefas já canceladas. Se atualizações ou sincronizações estiverem atrasando, desative a opção afetada e reinicie o aplicativo.
 
@@ -92,7 +93,7 @@ O módulo impede que o serviço de posicionamento seja executado quando **Recebe
 2. Abra a aba **Status** no App Battery Tools e confirme que a análise foi concluída.
 3. Reinicie os aplicativos alvo. Não é necessário reiniciar o sistema operacional.
 
-A aba **Apps** contém uma chave geral e chaves específicas por aplicativo. É possível alternar de forma independente cada uma das sete opções do Vincular ao Windows, além da verificação ANR e limpeza de memória do Simeji e das opções do Dynamic Island. As alterações entram em vigor após reiniciar o aplicativo afetado.
+A aba **Apps** contém uma chave geral e chaves específicas por aplicativo. É possível alternar de forma independente cada uma das sete opções do Vincular ao Windows, além da verificação ANR e limpeza de memória do Simeji e das opções do Dynamic Island. Reinicie o app afetado para aplicar as alterações. Com o módulo carregado no SystemUI, os ajustes da Pasta Segura entram em vigor imediatamente.
 
 ### Proteção contra travamentos (CrashGuard)
 
