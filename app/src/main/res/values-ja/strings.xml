@@ -61,7 +61,8 @@
   <string name="ble_wifi">Wi-Fi未接続中はBluetoothの探索を停止する</string>
   <string name="sesame_bg_ble">非表示中はBluetoothの探索を停止する</string>
   <string name="sesame_ble_off">Bluetoothの探索を常に停止する</string>
-  <string name="sesame_detail">アプリが非表示のとき（画面消灯中を含む）と、Wi-Fi未接続時のBLE探索を個別に制限できます。制限がすべて解除されると、取り消されていない探索だけを再開します。Wi-Fiハブだけで操作する場合は、表示中も探索を常に停止できます（初期値はOFF）。探索を止めると自動解錠が使えない場合があります。GPU・グリフキャッシュは全画面が非表示になってから1.5秒後に解放します。</string>
+  <string name="sesame_compact_spacer">設定画面の不自然な大きい空白を詰める</string>
+  <string name="sesame_detail">アプリが非表示のとき（画面消灯中を含む）と、Wi-Fi未接続時のBLE探索を個別に制限できます。制限がすべて解除されると、取り消されていない探索だけを再開します。Wi-Fiハブだけで操作する場合は、表示中も探索を常に停止できます（初期値はOFF）。探索を止めると自動解錠が使えない場合があります。GPU・グリフキャッシュは全画面が非表示になってから1.5秒後に解放します。デバイス設定のWeb画面にある500px・400pxの空白を16pxに詰めます。</string>
   <string name="state_ble_bg_paused">アプリが非表示または画面消灯中のためBluetooth探索を一時停止</string>
   <string name="state_ble_blocked">Bluetooth探索を常に停止中</string>
   <string name="eq_events">出力先の重複計算を省く</string>

@@ -60,7 +60,8 @@ Son temizlik: %3$d geri çağrı
   <string name="ble_wifi">Wi-Fi bağlı değilken Bluetooth taramasını duraklat</string>
   <string name="sesame_bg_ble">Uygulama görünmediğinde Bluetooth taramasını duraklat</string>
   <string name="sesame_ble_off">Bluetooth taramasını her zaman engelle</string>
-  <string name="sesame_detail">Uygulama görünmediğinde veya ekran kapalıyken BLE taramasını duraklatabilir, Wi-Fi bağlantısı yokken taramayı duraklatmayı ayrıca seçebilirsiniz. Tüm kısıtlamalar kalktığında yalnızca iptal edilmemiş taramalar sürdürülür. Sadece Wi-Fi merkezi kullanıyorsanız uygulama görünürken bile taramayı engelleyebilirsiniz (varsayılan olarak kapalıdır). Bu, otomatik kilit açmayı engelleyebilir. Tüm pencereler gizlendikten 1,5 saniye sonra GPU ve glif önbellekleri temizlenir.</string>
+  <string name="sesame_compact_spacer">Cihaz ayarları ekranlarındaki aşırı büyük boşlukları küçült</string>
+  <string name="sesame_detail">Uygulama görünmediğinde veya ekran kapalıyken BLE taramasını duraklatabilir, Wi-Fi bağlantısı yokken taramayı duraklatmayı ayrıca seçebilirsiniz. Tüm kısıtlamalar kalktığında yalnızca iptal edilmemiş taramalar sürdürülür. Sadece Wi-Fi merkezi kullanıyorsanız uygulama görünürken bile taramayı engelleyebilirsiniz (varsayılan olarak kapalıdır). Bu, otomatik kilit açmayı engelleyebilir. Tüm pencereler gizlendikten 1,5 saniye sonra GPU ve glif önbellekleri temizlenir. Web tabanlı cihaz ayarları ekranlarında 500 ve 400 piksel yüksekliğindeki boşluklar 16 piksele indirilir.</string>
   <string name="state_ble_bg_paused">Uygulama görünmediği veya ekran kapalı olduğu için Bluetooth taraması duraklatıldı</string>
   <string name="state_ble_blocked">Bluetooth taraması her zaman engelleniyor</string>
   <string name="eq_events">Tekrarlanan çıkış rotası hesaplamalarını yeniden kullan</string>

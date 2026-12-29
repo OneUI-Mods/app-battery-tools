@@ -60,7 +60,8 @@ Hook: %2$s
   <string name="ble_wifi">Pausar busca por Bluetooth quando o Wi-Fi estiver desconectado</string>
   <string name="sesame_bg_ble">Pausar a busca por Bluetooth quando o app estiver oculto</string>
   <string name="sesame_ble_off">Bloquear sempre a busca por Bluetooth</string>
-  <string name="sesame_detail">É possível pausar a busca BLE quando o app estiver oculto ou a tela estiver desligada e, separadamente, quando não houver conexão Wi-Fi. Ao fim das restrições, só as buscas não canceladas são retomadas. Se você usa apenas o hub Wi-Fi, pode bloquear a busca mesmo com o app visível (desativado por padrão). O bloqueio pode impedir o desbloqueio automático. Os caches de GPU e de glifos são liberados 1,5 segundo após todas as janelas ficarem ocultas.</string>
+  <string name="sesame_compact_spacer">Reduzir espaços em branco excessivos nas telas de configuração dos dispositivos</string>
+  <string name="sesame_detail">É possível pausar a busca BLE quando o app estiver oculto ou a tela estiver desligada e, separadamente, quando não houver conexão Wi-Fi. Ao fim das restrições, só as buscas não canceladas são retomadas. Se você usa apenas o hub Wi-Fi, pode bloquear a busca mesmo com o app visível (desativado por padrão). O bloqueio pode impedir o desbloqueio automático. Os caches de GPU e de glifos são liberados 1,5 segundo após todas as janelas ficarem ocultas. Nas telas de configuração dos dispositivos exibidas via web, os espaços em branco de 500 px e 400 px são reduzidos para 16 px.</string>
   <string name="state_ble_bg_paused">Busca por Bluetooth pausada porque o app está oculto ou a tela está desligada</string>
   <string name="state_ble_blocked">Busca por Bluetooth sempre bloqueada</string>
   <string name="eq_events">Reutilizar cálculos repetidos de rota de saída</string>

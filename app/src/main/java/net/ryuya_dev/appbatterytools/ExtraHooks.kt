@@ -153,6 +153,7 @@ internal class ExtraHooks(
                     val alwaysBlock = config.getBoolean("sesame_ble_off")
                     val useBleHook = requireForeground || requireWifi || alwaysBlock
                     val useGpuTrim = config.getBoolean("sesame_bg_gpu_trim")
+                    val useSpacerFix = config.getBoolean("sesame_compact_spacer")
                     if (useBleHook) {
                         BleWifiHooks(
                                 module,
@@ -171,6 +172,7 @@ internal class ExtraHooks(
                         }
                         BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
                     }
+                    if (useSpacerFix) SesameWebSpacerHooks(module, context).install()
                     if (!useBleHook) report("active", null, null)
                     return@transaction
                 }

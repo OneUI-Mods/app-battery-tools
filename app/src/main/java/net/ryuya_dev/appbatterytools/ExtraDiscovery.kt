@@ -12,7 +12,7 @@ internal object ExtraDiscovery {
         apk: String,
         framework: String = CameraWorkerDiscovery.FRAMEWORK,
     ): Map<String, String?> {
-        // この二つの対象では Android の BLE 登録だけを扱い、難読化されたメソッドに触れない。
+        // この二つの対象では Android の標準 API だけを扱い、難読化されたメソッドに触れない。
         if (packageName == Targets.GOVEE || packageName == Targets.SESAME)
             return mapOf("contract" to "android-ble-wifi")
         if (packageName == Targets.WALLPAPER) return mapOf("contract" to "android-wallpaper-trim")

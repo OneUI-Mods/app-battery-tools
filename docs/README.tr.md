@@ -25,7 +25,7 @@ Ayarlara veya önbelleğe alınmış analiz sonuçlarına ihtiyaç duyan hook ba
 | Keikyu App (京急アプリ) | Pazarlama SDK'sının izin değişikliklerini kontrol etmek ve alarmları yeniden zamanlamak için kullandığı iki periyodik alarmı durdurur |
 | Home Assistant | Arka plan konum güncellemelerini 5 dakikada bir (en az 1 dakika arayla) ve en az 50 m hareketle ister. Toplu teslimat güncellemeleri en fazla 15 dakika geciktirebilir. Bölge olayları, yüksek doğruluk modu ve tek seferlik istekler kendi ayarlarını korur |
 | Govee Home | Wi-Fi bağlantısı yokken BLE keşfini durdurur ve yeniden bağlanınca sürdürür |
-| Sesame (セサミ) | Uygulama görünmediğinde veya ekran kapalıyken ve ayrıca Wi-Fi bağlantısı yokken BLE taramasını duraklatır. Sürekli engelleme uygulama görünürken de geçerlidir (varsayılan olarak kapalıdır). Tüm pencereler gizlendikten 1,5 saniye sonra GPU ve glif önbelleklerini temizler |
+| Sesame (セサミ) | Uygulama görünmediğinde veya ekran kapalıyken ve ayrıca Wi-Fi bağlantısı yokken BLE taramasını duraklatır. Sürekli engelleme uygulama görünürken de geçerlidir (varsayılan olarak kapalıdır). Tüm pencereler gizlendikten 1,5 saniye sonra GPU ve glif önbelleklerini temizler. Web tabanlı cihaz ayarları ekranlarındaki 500 ve 400 piksellik boşlukları 16 piksele indirir (varsayılan olarak açıktır) |
 | Earpiece EQ | Aynı çıkış cihazı kimlikleri ve doğrulama düzenli ifadeleri için yapılan hesaplamaları yeniden kullanır |
 | ECOVACS HOME | Matter denetleyicisi durduktan sonra özel çoklu yayın (multicast) kilidini serbest bırakır ve yeniden kullanıldığında tekrar alır |
 | Weathernews | WxBeacon2 kapatıldığında veya aralığı değiştirildiğinde eski periyodik zamanlayıcıları durdurur |

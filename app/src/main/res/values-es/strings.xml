@@ -60,7 +60,8 @@ Hook: %2$s
   <string name="ble_wifi">Pausar el escaneo Bluetooth cuando el Wi-Fi esté desconectado</string>
   <string name="sesame_bg_ble">Pausar el escaneo Bluetooth cuando la aplicación esté oculta</string>
   <string name="sesame_ble_off">Bloquear siempre el escaneo Bluetooth</string>
-  <string name="sesame_detail">Puedes pausar el escaneo BLE cuando la aplicación esté oculta o la pantalla apagada y, por separado, cuando no haya conexión Wi-Fi. Al desaparecer todas las restricciones, solo se reanudan los escaneos pendientes. Si solo usas el concentrador Wi-Fi, puedes bloquear el escaneo incluso con la aplicación visible (desactivado de forma predeterminada). El bloqueo puede impedir el desbloqueo automático. Las cachés de la GPU y de glifos se liberan 1,5 segundos después de ocultarse todas las ventanas.</string>
+  <string name="sesame_compact_spacer">Reducir los espacios en blanco excesivos en los ajustes del dispositivo</string>
+  <string name="sesame_detail">Puedes pausar el escaneo BLE cuando la aplicación esté oculta o la pantalla apagada y, por separado, cuando no haya conexión Wi-Fi. Al desaparecer todas las restricciones, solo se reanudan los escaneos pendientes. Si solo usas el concentrador Wi-Fi, puedes bloquear el escaneo incluso con la aplicación visible (desactivado de forma predeterminada). El bloqueo puede impedir el desbloqueo automático. Las cachés de la GPU y de glifos se liberan 1,5 segundos después de ocultarse todas las ventanas. En las páginas web de ajustes del dispositivo, los espacios en blanco de 500 px y 400 px se reducen a 16 px.</string>
   <string name="state_ble_bg_paused">Escaneo Bluetooth en pausa porque la aplicación está oculta o la pantalla apagada</string>
   <string name="state_ble_blocked">Escaneo Bluetooth bloqueado en todo momento</string>
   <string name="eq_events">Reutilizar cálculos repetidos de ruta de salida</string>

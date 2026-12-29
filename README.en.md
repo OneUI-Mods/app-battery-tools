@@ -25,7 +25,7 @@ Hook initialization that needs settings or cached discovery results waits for th
 | Keikyu App | Stop the two marketing SDK alarms that check permission changes and reschedule alarms |
 | Home Assistant | Request background updates every 5 minutes, at least 1 minute and 50 m apart. Batching may delay updates by up to 15 minutes. Zone events, high accuracy mode and one-time requests keep their settings. |
 | Govee Home | Stop BLE discovery while disconnected from Wi-Fi and resume it on reconnection |
-| Sesame | Pause BLE scans when hidden or the screen is off, and separately when off Wi-Fi. Optionally block scans even when visible (off by default). Clear GPU and glyph caches 1.5 seconds after all windows are hidden |
+| Sesame | Pause BLE scans when hidden or the screen is off, and separately when off Wi-Fi. Optionally block scans even when visible (off by default). Clear GPU and glyph caches 1.5 seconds after all windows are hidden. Reduce 500 px and 400 px gaps on web-based device settings screens to 16 px (on by default) |
 | Earpiece EQ | Reuse calculations for identical output-device IDs and validation regular expressions |
 | ECOVACS HOME | Release a dedicated multicast lock after its Matter controller stops, and reacquire it when reused |
 | Weathernews | Stop obsolete periodic timers when WxBeacon2 is disabled or its interval changes |

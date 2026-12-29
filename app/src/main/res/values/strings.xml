@@ -60,7 +60,8 @@ Last cleanup: %3$d callbacks
   <string name="ble_wifi">Pause Bluetooth scanning when Wi-Fi is disconnected</string>
   <string name="sesame_bg_ble">Pause Bluetooth scanning when the app is hidden</string>
   <string name="sesame_ble_off">Always block Bluetooth scanning</string>
-  <string name="sesame_detail">Pause BLE scans when the app is hidden or the screen is off, or separately when Wi-Fi is disconnected. Only pending scans resume once all restrictions clear. For Wi-Fi hub control, you can block scans even while the app is visible (off by default). Blocking scans may prevent automatic unlocking. GPU and glyph caches are cleared 1.5 seconds after all windows are hidden.</string>
+  <string name="sesame_compact_spacer">Collapse oversized blank spaces on device settings screens</string>
+  <string name="sesame_detail">Pause BLE scans when the app is hidden or the screen is off, or separately when Wi-Fi is disconnected. Only pending scans resume once all restrictions clear. For Wi-Fi hub control, you can block scans even while the app is visible (off by default). Blocking scans may prevent automatic unlocking. GPU and glyph caches are cleared 1.5 seconds after all windows are hidden. You can also reduce 500 px and 400 px gaps on web-based device settings screens to 16 px.</string>
   <string name="state_ble_bg_paused">Bluetooth scanning paused while the app is hidden or the screen is off</string>
   <string name="state_ble_blocked">Bluetooth scanning always blocked</string>
   <string name="eq_events">Reuse repeated output-route calculations</string>

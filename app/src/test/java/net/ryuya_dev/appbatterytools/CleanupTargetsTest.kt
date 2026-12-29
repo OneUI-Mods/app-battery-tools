@@ -32,11 +32,20 @@ class CleanupTargetsTest {
     @Test
     fun sesameOptionsAreIndependentAndOnlyPermanentBlockingDefaultsToOff() {
         val target = checkNotNull(Targets.find(Targets.SESAME))
-        val keys = listOf("sesame_bg_ble", "sesame_wifi", "sesame_ble_off", "sesame_bg_gpu_trim")
+        val keys =
+            listOf(
+                "sesame_bg_ble",
+                "sesame_wifi",
+                "sesame_ble_off",
+                "sesame_bg_gpu_trim",
+                "sesame_compact_spacer",
+            )
         assertEquals(keys, target.options.map { it.key })
         assertEquals(R.string.sesame_detail, target.detail)
-        assertEquals(target.options.last(), target.backgroundGraphicsOption)
+        assertEquals("sesame_bg_gpu_trim", target.backgroundGraphicsOption?.key)
         assertEquals(R.string.bg_gpu_trim, target.backgroundGraphicsOption?.label)
+        assertEquals(R.string.sesame_compact_spacer, target.options.last().label)
+        assertTrue(target.options.last().defaultEnabled)
         assertEquals("framework-ble-wifi-v1", target.rule)
         assertTrue(target.isFrameworkOnly)
         assertEquals(
@@ -48,7 +57,7 @@ class CleanupTargetsTest {
             Targets.all.flatMap { it.options }.filterNot { it.defaultEnabled }.map { it.key },
         )
         assertTrue(Targets.optionKeys.containsAll(keys))
-        for (mask in 0..15) {
+        for (mask in 0 until (1 shl keys.size)) {
             val enabled = keys.filterIndexed { index, _ -> mask and (1 shl index) != 0 }
             assertEquals(mask != 0, target.hasEnabledOption(enabled::contains))
         }

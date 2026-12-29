@@ -60,7 +60,8 @@ Hook：%2$s
   <string name="ble_wifi">未连接 Wi-Fi 时暂停蓝牙扫描</string>
   <string name="sesame_bg_ble">应用不可见时暂停蓝牙扫描</string>
   <string name="sesame_ble_off">始终停止蓝牙扫描</string>
-  <string name="sesame_detail">可分别设置在应用不可见或息屏时、未连接 Wi-Fi 时暂停 BLE 扫描。所有限制解除后，仅恢复未取消的扫描。如果仅通过 Wi-Fi 网关操作，可始终停止扫描，即使应用可见也不例外（默认关闭）。停止扫描可能导致自动解锁失效。所有窗口隐藏 1.5 秒后释放 GPU 和字形缓存。</string>
+  <string name="sesame_compact_spacer">缩小设备设置页面中过大的空白</string>
+  <string name="sesame_detail">可分别设置在应用不可见或息屏时、未连接 Wi-Fi 时暂停 BLE 扫描。所有限制解除后，仅恢复未取消的扫描。如果仅通过 Wi-Fi 网关操作，可始终停止扫描，即使应用可见也不例外（默认关闭）。停止扫描可能导致自动解锁失效。所有窗口隐藏 1.5 秒后释放 GPU 和字形缓存。将设备设置网页中高 500px 和 400px 的空白缩小至 16px。</string>
   <string name="state_ble_bg_paused">应用不可见或已息屏，已暂停蓝牙扫描</string>
   <string name="state_ble_blocked">已设置为始终停止蓝牙扫描</string>
   <string name="eq_events">复用音频输出路径的计算结果</string>

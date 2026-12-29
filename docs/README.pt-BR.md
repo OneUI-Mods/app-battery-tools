@@ -25,7 +25,7 @@ A inicialização de hooks que precisam de configurações ou resultados de aná
 | Keikyu App (京急アプリ) | Interrompe os dois alarmes periódicos do SDK de marketing usados para verificar alterações de permissão e reagendar alarmes |
 | Home Assistant | Solicita atualizações de localização em segundo plano a cada 5 minutos (mínimo de 1 minuto) com deslocamento mínimo de 50 m. O agrupamento pode atrasar as atualizações em até 15 minutos. Eventos de zona, modo de alta precisão e solicitações pontuais mantêm suas configurações originais |
 | Govee Home | Interrompe a descoberta BLE enquanto desconectado do Wi-Fi e a retoma ao reconectar |
-| Sesame (セサミ) | Pausa a busca BLE com o app oculto ou a tela apagada e, separadamente, sem Wi-Fi. O bloqueio permanente vale mesmo com o app visível (desativado por padrão). Libera os caches de GPU e de glifos 1,5 segundo após todas as janelas ficarem ocultas |
+| Sesame (セサミ) | Pausa a busca BLE com o app oculto ou a tela apagada e, separadamente, sem Wi-Fi. O bloqueio permanente vale mesmo com o app visível (desativado por padrão). Libera os caches de GPU e de glifos 1,5 segundo após todas as janelas ficarem ocultas. Reduz para 16 px os espaços em branco de 500 px e 400 px nas telas de configuração dos dispositivos exibidas via web (ativado por padrão) |
 | Earpiece EQ | Reutiliza cálculos para IDs de dispositivo de saída idênticos e expressões regulares de validação |
 | ECOVACS HOME | Libera um bloqueio multicast dedicado após a parada do controlador Matter e o readquire quando reutilizado |
 | Weathernews | Interrompe temporizadores periódicos obsoletos quando o WxBeacon2 é desativado ou seu intervalo é alterado |

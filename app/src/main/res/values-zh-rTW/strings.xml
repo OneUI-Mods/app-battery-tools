@@ -60,7 +60,8 @@ Hook：%2$s
   <string name="ble_wifi">Wi-Fi 未連線時暫停藍牙掃描</string>
   <string name="sesame_bg_ble">應用程式未顯示時暫停藍牙掃描</string>
   <string name="sesame_ble_off">一律停止藍牙掃描</string>
-  <string name="sesame_detail">可分別設定在應用程式未顯示或螢幕關閉時、未連線至 Wi-Fi 時暫停 BLE 掃描。所有限制解除後，僅恢復尚未取消的掃描。若只透過 Wi-Fi 集線器操作，可選擇一律停止掃描，即使應用程式仍在畫面上也適用（預設關閉）。停止掃描可能會使自動解鎖失效。所有視窗隱藏 1.5 秒後釋放 GPU 與字形快取。</string>
+  <string name="sesame_compact_spacer">縮小裝置設定頁面中過大的空白</string>
+  <string name="sesame_detail">可分別設定在應用程式未顯示或螢幕關閉時、未連線至 Wi-Fi 時暫停 BLE 掃描。所有限制解除後，僅恢復尚未取消的掃描。若只透過 Wi-Fi 集線器操作，可選擇一律停止掃描，即使應用程式仍在畫面上也適用（預設關閉）。停止掃描可能會使自動解鎖失效。所有視窗隱藏 1.5 秒後釋放 GPU 與字形快取。將裝置設定網頁中高 500px 和 400px 的空白縮小至 16px。</string>
   <string name="state_ble_bg_paused">應用程式未顯示或螢幕已關閉，已暫停藍牙掃描</string>
   <string name="state_ble_blocked">已設定為一律停止藍牙掃描</string>
   <string name="eq_events">重複使用重複的輸出路由計算結果</string>

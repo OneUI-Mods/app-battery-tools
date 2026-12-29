@@ -60,7 +60,8 @@ Pembersihan terakhir: %3$d callback
   <string name="ble_wifi">Jeda pemindaian Bluetooth saat Wi-Fi terputus</string>
   <string name="sesame_bg_ble">Jeda pemindaian Bluetooth saat aplikasi tidak terlihat</string>
   <string name="sesame_ble_off">Selalu blokir pemindaian Bluetooth</string>
-  <string name="sesame_detail">Anda dapat menjeda pemindaian BLE saat aplikasi tidak terlihat atau layar mati, serta secara terpisah saat Wi-Fi terputus. Setelah semua batasan berakhir, hanya pemindaian yang belum dibatalkan yang dilanjutkan. Jika hanya menggunakan hub Wi-Fi, Anda dapat memblokir pemindaian meskipun aplikasi terlihat (nonaktif secara default). Pemblokiran dapat mengganggu pembukaan kunci otomatis. Cache GPU dan glif dibersihkan 1,5 detik setelah semua jendela disembunyikan.</string>
+  <string name="sesame_compact_spacer">Perkecil ruang kosong yang terlalu besar di layar setelan perangkat</string>
+  <string name="sesame_detail">Anda dapat menjeda pemindaian BLE saat aplikasi tidak terlihat atau layar mati, serta secara terpisah saat Wi-Fi terputus. Setelah semua batasan berakhir, hanya pemindaian yang belum dibatalkan yang dilanjutkan. Jika hanya menggunakan hub Wi-Fi, Anda dapat memblokir pemindaian meskipun aplikasi terlihat (nonaktif secara default). Pemblokiran dapat mengganggu pembukaan kunci otomatis. Cache GPU dan glif dibersihkan 1,5 detik setelah semua jendela disembunyikan. Ruang kosong setinggi 500 px dan 400 px di halaman web setelan perangkat diperkecil menjadi 16 px.</string>
   <string name="state_ble_bg_paused">Pemindaian Bluetooth dijeda karena aplikasi tidak terlihat atau layar mati</string>
   <string name="state_ble_blocked">Pemindaian Bluetooth selalu diblokir</string>
   <string name="eq_events">Gunakan kembali perhitungan rute output yang berulang</string>

@@ -170,6 +170,7 @@ object Targets {
                     Option("sesame_wifi", R.string.ble_wifi),
                     Option("sesame_ble_off", R.string.sesame_ble_off, defaultEnabled = false),
                     Option("sesame_bg_gpu_trim", R.string.bg_gpu_trim),
+                    Option("sesame_compact_spacer", R.string.sesame_compact_spacer),
                 ),
             ),
             Target(

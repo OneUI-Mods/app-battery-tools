@@ -25,7 +25,7 @@ Inisialisasi hook yang memerlukan pengaturan atau hasil analisis tersimpan akan 
 | Keikyu App (京急アプリ) | Menghentikan dua alarm berkala SDK pemasaran yang memeriksa perubahan izin dan menjadwalkan ulang alarm |
 | Home Assistant | Mengubah pembaruan lokasi latar belakang menjadi setiap 5 menit (minimal 1 menit) dengan perpindahan minimal 50 m. Pengelompokan (batching) dapat menunda pembaruan hingga 15 menit. Peristiwa zona, mode akurasi tinggi, dan permintaan satu kali tetap mengikuti pengaturan aslinya |
 | Govee Home | Menghentikan pencarian BLE saat tidak terhubung ke Wi-Fi dan melanjutkannya saat tersambung kembali |
-| Sesame (セサミ) | Menjeda pemindaian BLE saat aplikasi tidak terlihat atau layar mati, serta secara terpisah saat Wi-Fi terputus. Pemblokiran permanen juga berlaku saat aplikasi terlihat (nonaktif secara default). Membersihkan cache GPU dan glif 1,5 detik setelah semua jendela disembunyikan |
+| Sesame (セサミ) | Menjeda pemindaian BLE saat aplikasi tidak terlihat atau layar mati, serta secara terpisah saat Wi-Fi terputus. Pemblokiran permanen juga berlaku saat aplikasi terlihat (nonaktif secara default). Membersihkan cache GPU dan glif 1,5 detik setelah semua jendela disembunyikan. Memperkecil ruang kosong setinggi 500 px dan 400 px di halaman web setelan perangkat menjadi 16 px (aktif secara default) |
 | Earpiece EQ | Menggunakan kembali hasil perhitungan untuk ID perangkat keluaran yang sama dan ekspresi reguler validasi |
 | ECOVACS HOME | Melepaskan multicast lock khusus setelah pengontrol Matter berhenti dan mengambilnya kembali saat digunakan lagi |
 | Weathernews | Menghentikan pengatur waktu berkala lama saat WxBeacon2 dimatikan atau intervalnya diubah |

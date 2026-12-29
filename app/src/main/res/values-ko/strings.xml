@@ -60,7 +60,8 @@
   <string name="ble_wifi">Wi-Fi에 연결되지 않았을 때 블루투스 검색 일시 중지</string>
   <string name="sesame_bg_ble">앱이 보이지 않을 때 블루투스 검색 중지</string>
   <string name="sesame_ble_off">블루투스 검색 항상 중지</string>
-  <string name="sesame_detail">앱이 보이지 않거나 화면이 꺼졌을 때와 Wi-Fi에 연결되지 않았을 때의 BLE 검색을 각각 제한할 수 있습니다. 모든 제한이 풀리면 취소되지 않은 검색만 재개합니다. Wi-Fi 허브만 사용하는 경우 앱이 보일 때도 검색을 중지할 수 있습니다(기본값은 꺼짐). 검색을 중지하면 자동 잠금 해제가 작동하지 않을 수 있습니다. 모든 창이 사라진 후 1.5초 뒤에 GPU 및 글리프 캐시를 비웁니다.</string>
+  <string name="sesame_compact_spacer">기기 설정 화면에서 지나치게 넓은 빈 공간 줄이기</string>
+  <string name="sesame_detail">앱이 보이지 않거나 화면이 꺼졌을 때와 Wi-Fi에 연결되지 않았을 때의 BLE 검색을 각각 제한할 수 있습니다. 모든 제한이 풀리면 취소되지 않은 검색만 재개합니다. Wi-Fi 허브만 사용하는 경우 앱이 보일 때도 검색을 중지할 수 있습니다(기본값은 꺼짐). 검색을 중지하면 자동 잠금 해제가 작동하지 않을 수 있습니다. 모든 창이 사라진 후 1.5초 뒤에 GPU 및 글리프 캐시를 비웁니다. 웹 기반 기기 설정 화면에서 높이가 500px 또는 400px인 빈 공간을 16px로 줄입니다.</string>
   <string name="state_ble_bg_paused">앱이 보이지 않거나 화면이 꺼져 있어 블루투스 검색 일시 중지</string>
   <string name="state_ble_blocked">블루투스 검색 항상 차단 중</string>
   <string name="eq_events">오디오 출력 경로 계산 결과 재사용</string>
