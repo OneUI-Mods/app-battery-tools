@@ -4,7 +4,7 @@
 
 安装需要运行 Android 15（API 35）或更高版本的 `arm64-v8a` 设备。
 
-这是一个用于减少所选应用不必要电池与内存消耗的 Vector / Xposed 模块。App Battery Tools `v0.9.27` 支持 Android 15 至 17（targetSdk 37）、libxposed API 102 以及完整的 10 种语言本地化。
+这是一个用于减少所选应用不必要电池与内存消耗的 Vector / Xposed 模块。App Battery Tools `v0.9.28` 支持 Android 15 至 17（targetSdk 37）、libxposed API 102 以及完整的 10 种语言本地化。
 
 您可以通过 [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) 或 [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest) 安装或更新稳定版。
 
@@ -16,7 +16,7 @@
 
 需要读取设置或已缓存分析结果的 Hook 初始化，会等待设备开机后的首次用户解锁后再执行。之后的普通锁屏不会重复执行初始化，原有的息屏省电和安全机制均保持不变。解锁状态通过事件通知传递，不进行轮询，也不新增常驻服务。
 
-## 支持的功能
+## 支持的功能（共 43 个应用和组件）
 
 | 应用或组件 | 可独立开关的处理行为 |
 | --- | --- |
@@ -41,7 +41,8 @@
 | LINE | 阻止日志上传、使用统计上报以及免费试用和推荐内容的定期同步。通话与消息提醒闹钟、聊天记录备份、搜索索引及加密密钥验证不受影响 |
 | Otora Monitor | 息屏时最长复用媒体会话列表 60 秒，亮屏空闲时 15 秒，播放时 2 秒；收到会话变更通知时立即失效缓存 |
 | MicroG (Morphe) | 亮屏时将心跳检测安排在至少 15 分钟后、重连尝试安排在至少 5 分钟后；息屏时分别延长至至少 30 分钟和 15 分钟，并抑制设备唤醒。重连或通知可能会有所延迟 |
-| 安全文件夹 (MicroG) / SystemUI | 安全文件夹的所有窗口隐藏 4 秒后，或息屏 2.5 秒后，仅强制停止文件夹内的 MicroG (Morphe)。分屏或弹窗仍可见时不会停止。主用户（用户 0）不受影响。再次启动兼容应用前可能无法收到通知。 |
+| 安全文件夹 (MicroG) / SystemUI | 安全文件夹的所有窗口隐藏 4 秒后，或息屏 2.5 秒后，仅强制停止文件夹内的 MicroG (Morphe)。分屏或弹窗仍可见时不会停止。主用户（用户 0）的 MicroG 不受影响。再次启动兼容应用前可能无法收到通知。 |
+| DevCheck / SystemUI | 当用户 0 的 DevCheck 不可见且进入缓存状态时，亮屏时等待 15 秒，息屏时等待 3 秒，然后强制停止该应用。其 Shizuku 辅助进程也会随之退出。悬浮监视器或服务运行时不会停止应用。 |
 | Threads 和 Instagram | 将诊断数据上传延迟至少 6 小时并阻止统计上报任务。在 Instagram 中还会阻止 Reels 预加载及部分定期推送检查，并将同一后台拉取任务的重新调度限制为每 2 小时最多一次 |
 | Samsung Health | 抑制部分报告和自动同步闹钟唤醒设备，并在息屏时推迟至少 4 小时。阻止日志处理、饮水建议、首页报告以及饮食/饮水角标更新。计步与健康数据同步任务保持启用 |
 | ChatGPT | 当应用所有界面关闭后，抑制新的定位请求并限制统计上报。远程会话服务保持运行 |
@@ -49,7 +50,10 @@
 | Reddit | 减少后台闹钟导致的设备唤醒，并阻止统计分析、实验配置同步及部分推荐更新 |
 | X (Twitter) | 减少后台唤醒，阻止使用日志上报、已安装应用检测和分析数据清理。在应用不可见或息屏时，将同一任务的重新调度限制为每 30 分钟最多一次 |
 | YouTube 和 YouTube (Morphe) | 阻止诊断数据上传、后台播放设备扫描以及搜索建议下载。通知注册、离线视频和设置同步不受影响 |
-| 后台 GPU 与原生堆内存释放（Sesame、LINE、Threads、Instagram、Samsung Health、ChatGPT、Speedtest、Reddit、X (Twitter)、YouTube、YouTube (Morphe)、Google、Samsung Capture、设置、MacroDroid、Samsung Email） | 在所有窗口从屏幕隐藏 1.5 秒后，回收未释放的 GPU 纹理、字形缓存、隐藏的渲染上下文以及空闲的 Scudo 原生堆内存（Google 同时支持隐藏的悬浮窗） |
+| 后台 GPU 与原生堆内存释放（Sesame、LINE、Threads、Instagram、Samsung Health、ChatGPT、Speedtest、Reddit、X (Twitter)、YouTube、YouTube (Morphe)、Google、Samsung Capture、设置、MacroDroid、Samsung Email、ECOVACS HOME、SmartThings、Tapo、Home Assistant、Govee Home、Weathernews、Keikyu App） | 在所有窗口从屏幕隐藏 1.5 秒后，回收未释放的 GPU 纹理、字形缓存、隐藏的渲染上下文以及空闲的 Scudo 原生堆内存（Google 同时支持隐藏的悬浮窗） |
+| OneDrive、UgreenConnect、Telegram、Nature Remo、GitHub、Google Photos、Muse | 这 7 个应用均通过 Android 框架 API 在所有窗口隐藏 1.5 秒后释放 GPU 和字形缓存。Muse（`com.facebook.aura`）的 FCM 通知不受影响。 |
+
+DevCheck 集成了 Pairip。请在 Vector 中启用 `com.android.systemui`，并将 `flar2.devcheck` 排除在作用域之外。此选项默认开启，由 UID 重要性或屏幕状态变化触发。SystemUI 会在停止前再次检查设置、UID、重要性和可见任务。强制停止 DevCheck 后，Shizuku 或 Sui 会关闭辅助进程 `flar2.devcheck:shzk`。
 
 为避免与 Govee 的启动保护机制冲突，模块仅在应用完成启动后才开始准备。此前已经启动的扫描将在下一次注册时生效。
 
@@ -93,7 +97,7 @@ LANDrop 仅在确认该界面所拥有的引擎已关闭时才会释放资源，
 2. 打开 App Battery Tools 的**状态**标签页，确认分析已完成。
 3. 重启目标应用即可，无需重启手机系统。
 
-**应用**标签页中包含总开关和各应用独立开关。连接至 Windows 的 7 个选项、Simeji 的 ANR 监控禁用与内存释放，以及 Dynamic Island 的各项功能均可单独开关。重启目标应用后更改生效。模块加载到 SystemUI 后，安全文件夹设置可即时生效。
+**应用**标签页中包含总开关和各应用独立开关。连接至 Windows 的 7 个选项、Simeji 的 ANR 监控禁用与内存释放，以及 Dynamic Island 的各项功能均可单独开关。重启目标应用后更改生效。模块加载到 SystemUI 后，安全文件夹中的 MicroG 设置和 DevCheck 设置均可即时生效。
 
 ### 崩溃保护（CrashGuard）
 

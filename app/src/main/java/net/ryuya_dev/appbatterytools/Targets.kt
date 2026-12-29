@@ -69,6 +69,13 @@ object Targets {
     const val SETTINGS = "com.android.settings"
     const val MACRODROID = "com.arlosoft.macrodroid"
     const val SAMSUNG_EMAIL = "com.samsung.android.email.provider"
+    const val ONEDRIVE = "com.microsoft.skydrive"
+    const val UGREEN = "com.ugreen.aiot.connect"
+    const val TELEGRAM = "org.telegram.messenger.web"
+    const val NATURE_REMO = "global.nature.remo"
+    const val GITHUB = "com.github.android"
+    const val GOOGLE_PHOTOS = "com.google.android.apps.photos"
+    const val MUSE = "com.facebook.aura"
     const val GALAXY_STORE = "com.sec.android.app.samsungapps"
     const val STORE_BANNER = "store_banner"
 
@@ -89,6 +96,16 @@ object Targets {
                 add(option)
                 if (graphicsKey != null) add(Option(graphicsKey, R.string.bg_gpu_trim))
             },
+        )
+
+    private fun graphicsTarget(packageName: String, name: String, optionKey: String) =
+        Target(
+            packageName,
+            name,
+            "",
+            BackgroundGraphicsTrimPolicy.RULE,
+            R.string.bg_gpu_trim_detail,
+            listOf(Option(optionKey, R.string.bg_gpu_trim)),
         )
 
     val all =
@@ -139,7 +156,10 @@ object Targets {
                 "529fe6f320a7f388f72ee840e59fb2add5f6ab6e07361d29857fcc4d229950c3",
                 "keikyu-appbox-marketing-alarms-v1",
                 R.string.keikyu_detail,
-                listOf(Option("keikyu_marketing_alarms", R.string.keikyu_marketing_alarms)),
+                listOf(
+                    Option("keikyu_marketing_alarms", R.string.keikyu_marketing_alarms),
+                    Option("keikyu_bg_gpu_trim", R.string.bg_gpu_trim),
+                ),
             ),
             Target(
                 HOME_ASSISTANT,
@@ -149,6 +169,7 @@ object Targets {
                 R.string.homeassistant_detail,
                 listOf(
                     Option("homeassistant_location", R.string.homeassistant_location),
+                    Option("homeassistant_bg_gpu_trim", R.string.bg_gpu_trim),
                 ),
             ),
             Target(
@@ -157,7 +178,10 @@ object Targets {
                 "94257a44978717e568b00c24bfcc385ec2f1cfeaf42885bbeb3232c94907eb43",
                 "framework-ble-wifi-v1",
                 R.string.govee_detail,
-                listOf(Option("govee_wifi", R.string.ble_wifi)),
+                listOf(
+                    Option("govee_wifi", R.string.ble_wifi),
+                    Option("govee_bg_gpu_trim", R.string.bg_gpu_trim),
+                ),
             ),
             Target(
                 SESAME,
@@ -187,7 +211,10 @@ object Targets {
                 "f0e8e70c959a6f949db626d464ade231caa6ff2ce652e5720ec4e41f6fef8be8",
                 "ecovacs-matter-release-v1",
                 R.string.ecovacs_detail,
-                listOf(Option("ecovacs_release", R.string.ecovacs_release)),
+                listOf(
+                    Option("ecovacs_release", R.string.ecovacs_release),
+                    Option("ecovacs_bg_gpu_trim", R.string.bg_gpu_trim),
+                ),
             ),
             Target(
                 WEATHER,
@@ -195,7 +222,10 @@ object Targets {
                 "6ccb0ee3a9839b5a7c2b0e1eb8a744b73c730a4695863407efda6f92dd1798d9",
                 "weather-owned-timer-v2",
                 R.string.weather_timer_detail,
-                listOf(Option("weather_timer", R.string.weather_timer)),
+                listOf(
+                    Option("weather_timer", R.string.weather_timer),
+                    Option("weather_bg_gpu_trim", R.string.bg_gpu_trim),
+                ),
             ),
             Target(
                 SMARTTHINGS,
@@ -203,7 +233,10 @@ object Targets {
                 "34df0e7a9f1cf1892e45c056b4973cd81ccf148a4050d11aea4ac5a65f900a42",
                 "smartthings-mdns-handoff-v1",
                 R.string.smartthings_release_detail,
-                listOf(Option("smartthings_release", R.string.smartthings_release)),
+                listOf(
+                    Option("smartthings_release", R.string.smartthings_release),
+                    Option("smartthings_bg_gpu_trim", R.string.bg_gpu_trim),
+                ),
             ),
             Target(
                 TAPO,
@@ -211,7 +244,10 @@ object Targets {
                 "38eff43efb59313414fb442cee16399d48452e3c4b016cc1f2d073e815e243d7",
                 "tapo-failed-mdns-acquisition-v1",
                 R.string.tapo_release_detail,
-                listOf(Option("tapo_release", R.string.tapo_release)),
+                listOf(
+                    Option("tapo_release", R.string.tapo_release),
+                    Option("tapo_bg_gpu_trim", R.string.bg_gpu_trim),
+                ),
             ),
             Target(
                 SIMEJI,
@@ -257,11 +293,14 @@ object Targets {
             ),
             Target(
                 SYSTEMUI,
-                "Secure Folder (MicroG)",
+                "SystemUI (Secure Folder MicroG & DevCheck)",
                 "",
                 SecureFolderMicrogPolicy.RULE,
                 R.string.secure_folder_microg_detail,
-                listOf(Option(SecureFolderMicrogPolicy.OPTION, R.string.secure_folder_microg_only)),
+                listOf(
+                    Option(SecureFolderMicrogPolicy.OPTION, R.string.secure_folder_microg_only),
+                    Option(SecureFolderMicrogPolicy.DEVCHECK_OPTION, R.string.devcheck_bg_stop),
+                ),
             ),
             frameworkTarget(
                 THREADS,
@@ -326,46 +365,18 @@ object Targets {
                 Option("youtube_bg_jobs", R.string.youtube_bg_jobs),
                 graphicsKey = "youtube_bg_gpu_trim",
             ),
-            Target(
-                GOOGLE_APP,
-                "Google",
-                "",
-                BackgroundGraphicsTrimPolicy.RULE,
-                R.string.bg_gpu_trim_detail,
-                listOf(Option("google_app_bg_gpu_trim", R.string.bg_gpu_trim)),
-            ),
-            Target(
-                SMARTCAPTURE,
-                "Samsung Capture",
-                "",
-                BackgroundGraphicsTrimPolicy.RULE,
-                R.string.bg_gpu_trim_detail,
-                listOf(Option("smartcapture_bg_gpu_trim", R.string.bg_gpu_trim)),
-            ),
-            Target(
-                SETTINGS,
-                "Settings",
-                "",
-                BackgroundGraphicsTrimPolicy.RULE,
-                R.string.bg_gpu_trim_detail,
-                listOf(Option("settings_bg_gpu_trim", R.string.bg_gpu_trim)),
-            ),
-            Target(
-                MACRODROID,
-                "MacroDroid",
-                "",
-                BackgroundGraphicsTrimPolicy.RULE,
-                R.string.bg_gpu_trim_detail,
-                listOf(Option("macrodroid_bg_gpu_trim", R.string.bg_gpu_trim)),
-            ),
-            Target(
-                SAMSUNG_EMAIL,
-                "Samsung Email",
-                "",
-                BackgroundGraphicsTrimPolicy.RULE,
-                R.string.bg_gpu_trim_detail,
-                listOf(Option("samsung_email_bg_gpu_trim", R.string.bg_gpu_trim)),
-            ),
+            graphicsTarget(GOOGLE_APP, "Google", "google_app_bg_gpu_trim"),
+            graphicsTarget(SMARTCAPTURE, "Samsung Capture", "smartcapture_bg_gpu_trim"),
+            graphicsTarget(SETTINGS, "Settings", "settings_bg_gpu_trim"),
+            graphicsTarget(MACRODROID, "MacroDroid", "macrodroid_bg_gpu_trim"),
+            graphicsTarget(SAMSUNG_EMAIL, "Samsung Email", "samsung_email_bg_gpu_trim"),
+            graphicsTarget(ONEDRIVE, "OneDrive", "onedrive_bg_gpu_trim"),
+            graphicsTarget(UGREEN, "UgreenConnect", "ugreen_bg_gpu_trim"),
+            graphicsTarget(TELEGRAM, "Telegram", "telegram_bg_gpu_trim"),
+            graphicsTarget(NATURE_REMO, "Nature Remo", "nature_remo_bg_gpu_trim"),
+            graphicsTarget(GITHUB, "GitHub", "github_bg_gpu_trim"),
+            graphicsTarget(GOOGLE_PHOTOS, "Google Photos", "google_photos_bg_gpu_trim"),
+            graphicsTarget(MUSE, "Muse", "muse_bg_gpu_trim"),
             Target(
                 WALLPAPER,
                 "Multiple Picture Wallpaper",

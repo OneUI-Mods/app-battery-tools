@@ -18,11 +18,12 @@ class CleanupTargetsTest {
             (0 until packages.length).map {
                 packages.item(it).attributes.getNamedItem("android:name").nodeValue
             }
-        assertEquals(36, scope.size)
+        assertEquals(43, scope.size)
+        assertEquals(scope.size, scope.distinct().size)
         assertEquals(Targets.all.map { it.packageName }.sorted(), scope.sorted())
         assertEquals(scope.sorted(), queries.sorted())
         // Vector の注入直後にクラッシュするため、設定の ON/OFF にかかわらず対象外とする。
-        for (name in listOf("org.kustom.widget", "dev.raincord.app")) {
+        for (name in listOf("org.kustom.widget", "dev.raincord.app", "flar2.devcheck")) {
             assertFalse(name, name in scope)
             assertFalse(name, name in queries)
             assertNull(name, Targets.find(name))
@@ -61,7 +62,6 @@ class CleanupTargetsTest {
             val enabled = keys.filterIndexed { index, _ -> mask and (1 shl index) != 0 }
             assertEquals(mask != 0, target.hasEnabledOption(enabled::contains))
         }
-        assertEquals(listOf("govee_wifi"), Targets.find(Targets.GOVEE)?.options?.map { it.key })
         for (name in listOf(Targets.GOVEE, Targets.SESAME)) {
             assertEquals(
                 mapOf("contract" to "android-ble-wifi"),
@@ -74,17 +74,20 @@ class CleanupTargetsTest {
     fun systemUiIsASeparateFrameworkOnlyHostNextToMicrog() {
         val target = checkNotNull(Targets.find("com.android.systemui"))
         assertEquals(Targets.SYSTEMUI, target.packageName)
-        assertEquals("Secure Folder (MicroG)", target.name)
+        assertEquals("SystemUI (Secure Folder MicroG & DevCheck)", target.name)
         assertEquals(Targets.MICROG, Targets.all[Targets.all.indexOf(target) - 1].packageName)
         assertTrue(target.isFrameworkOnly)
         assertEquals("", target.certificate)
         assertEquals("systemui-secure-folder-microg-v1", target.rule)
         assertEquals(R.string.secure_folder_microg_detail, target.detail)
         assertEquals(
-            Targets.Option("secure_folder_microg_only", R.string.secure_folder_microg_only),
-            target.options.single(),
+            listOf(
+                Targets.Option("secure_folder_microg_only", R.string.secure_folder_microg_only),
+                Targets.Option("devcheck_bg_stop", R.string.devcheck_bg_stop),
+            ),
+            target.options,
         )
-        assertTrue(target.options.single().defaultEnabled)
+        assertTrue(target.options.all { it.defaultEnabled })
         assertNull(target.backgroundGraphicsOption)
         assertEquals(
             mapOf("contract" to SecureFolderMicrogPolicy.CONTRACT),
@@ -93,18 +96,60 @@ class CleanupTargetsTest {
     }
 
     @Test
-    fun cleanupTargetsKeepTheirDedicatedSettings() {
-        assertEquals(
-            "keikyu_marketing_alarms",
-            Targets.find(Targets.KEIKYU)?.options?.single()?.key,
-        )
-        assertEquals(
-            "homeassistant_location",
-            Targets.find(Targets.HOME_ASSISTANT)?.options?.single()?.key,
-        )
-        for (name in listOf(Targets.WINDOWS, Targets.KEIKYU, Targets.HOME_ASSISTANT)) {
-            assertNull(Targets.find(name)?.backgroundGraphicsOption)
+    fun cleanupTargetsKeepTheirDedicatedSettingsAndIndependentGraphicsSwitches() {
+        val expected =
+            mapOf(
+                Targets.KEIKYU to ("keikyu_marketing_alarms" to "keikyu_bg_gpu_trim"),
+                Targets.HOME_ASSISTANT to ("homeassistant_location" to "homeassistant_bg_gpu_trim"),
+                Targets.GOVEE to ("govee_wifi" to "govee_bg_gpu_trim"),
+                Targets.ECOVACS to ("ecovacs_release" to "ecovacs_bg_gpu_trim"),
+                Targets.WEATHER to ("weather_timer" to "weather_bg_gpu_trim"),
+                Targets.SMARTTHINGS to ("smartthings_release" to "smartthings_bg_gpu_trim"),
+                Targets.TAPO to ("tapo_release" to "tapo_bg_gpu_trim"),
+            )
+        for ((name, keys) in expected) {
+            val target = checkNotNull(Targets.find(name))
+            val (original, graphics) = keys
+            assertEquals(listOf(original, graphics), target.options.map { it.key })
+            assertEquals(
+                Targets.Option(graphics, R.string.bg_gpu_trim),
+                target.backgroundGraphicsOption,
+            )
+            assertTrue(target.certificate.isNotEmpty())
+            for (enabled in
+                listOf(emptySet(), setOf(original), setOf(graphics), setOf(original, graphics))) {
+                assertEquals(enabled.isNotEmpty(), target.hasEnabledOption(enabled::contains))
+            }
         }
+        assertNull(Targets.find(Targets.WINDOWS)?.backgroundGraphicsOption)
+    }
+
+    @Test
+    fun newGraphicsTargetsHaveOnlyTheFrameworkTrimHook() {
+        val expected =
+            listOf(
+                Triple("com.microsoft.skydrive", "OneDrive", "onedrive_bg_gpu_trim"),
+                Triple("com.ugreen.aiot.connect", "UgreenConnect", "ugreen_bg_gpu_trim"),
+                Triple("org.telegram.messenger.web", "Telegram", "telegram_bg_gpu_trim"),
+                Triple("global.nature.remo", "Nature Remo", "nature_remo_bg_gpu_trim"),
+                Triple("com.github.android", "GitHub", "github_bg_gpu_trim"),
+                Triple(
+                    "com.google.android.apps.photos",
+                    "Google Photos",
+                    "google_photos_bg_gpu_trim",
+                ),
+                Triple("com.facebook.aura", "Muse", "muse_bg_gpu_trim"),
+            )
+        for ((pkg, name, key) in expected) {
+            val target = checkNotNull(Targets.find(pkg))
+            assertEquals(name, target.name)
+            assertTrue(target.isFrameworkOnly)
+            assertEquals(BackgroundGraphicsTrimPolicy.RULE, target.rule)
+            assertEquals(R.string.bg_gpu_trim_detail, target.detail)
+            assertEquals(Targets.Option(key, R.string.bg_gpu_trim), target.options.single())
+            assertEquals(target.options.single(), target.backgroundGraphicsOption)
+        }
+        assertEquals(30, Targets.all.count { it.backgroundGraphicsOption != null })
     }
 
     @Test

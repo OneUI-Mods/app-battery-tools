@@ -26,8 +26,8 @@ android {
         applicationId = "net.ryuya_dev.appbatterytools"
         minSdk = 35
         targetSdk = 37
-        versionCode = 68
-        versionName = "0.9.27"
+        versionCode = 69
+        versionName = "0.9.28"
         ndk {
             // 実機 Galaxy (64bit arm64-v8a) 専用のため libdexkit.so 等の不要 ABI を確実に除外
             abiFilters += "arm64-v8a"
@@ -137,7 +137,12 @@ class ScopeSafety(
         scope.readLines().map { it.substringBefore('#').trim() }.filter { it.isNotEmpty() }.toSet()
 
     init {
-        val blocked = mapOf("org.kustom.widget" to "PAIRIP", "dev.raincord.app" to "LSPATCH")
+        val blocked =
+            mapOf(
+                "org.kustom.widget" to "PAIRIP",
+                "flar2.devcheck" to "PAIRIP",
+                "dev.raincord.app" to "LSPATCH",
+            )
         val validPackage = Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+")
         for (name in packages) {
             blocked[name]?.let { throw GradleException("scope.list: $name ($it) は対象外です") }

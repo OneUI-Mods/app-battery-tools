@@ -4,7 +4,7 @@
 
 Kurulum için Android 15 (API 35) veya üzerini çalıştıran bir `arm64-v8a` cihazı gerekir.
 
-Seçili uygulamalarda gereksiz pil ve bellek tüketimini azaltan bir Vector / Xposed modülüdür. App Battery Tools `v0.9.27`, Android 15–17 (targetSdk 37), libxposed API 102 ve tam 10 dilde yerelleştirme desteği sunar.
+Seçili uygulamalarda gereksiz pil ve bellek tüketimini azaltan bir Vector / Xposed modülüdür. App Battery Tools `v0.9.28`, Android 15–17 (targetSdk 37), libxposed API 102 ve tam 10 dilde yerelleştirme desteği sunar.
 
 Kararlı sürümü [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) veya [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest) üzerinden kurabilir veya güncelleyebilirsiniz.
 
@@ -16,7 +16,7 @@ Cihaz açıldıktan sonra otomatik başlatma ayar ekranından açılıp kapatıl
 
 Ayarlara veya önbelleğe alınmış analiz sonuçlarına ihtiyaç duyan hook başlatma işlemi, cihaz açıldıktan sonraki ilk kullanıcı kilit açmasını bekler. Sonraki normal ekran kilitlenmeleri başlatmayı tekrarlamaz. Mevcut ekran kapalı güç tasarrufu ve güvenlik davranışları korunur. Kilit açma bildirimi olay tabanlı çalışır; yoklama veya yeni yerleşik hizmet eklenmez.
 
-## Desteklenen özellikler
+## Desteklenen özellikler (43 uygulama ve bileşen)
 
 | Uygulama veya bileşen | Bağımsız olarak değiştirilebilen davranış |
 | --- | --- |
@@ -41,7 +41,8 @@ Ayarlara veya önbelleğe alınmış analiz sonuçlarına ihtiyaç duyan hook ba
 | LINE | Günlük yüklemelerini, kullanım raporlarını ve ücretsiz deneme ile önerilerin periyodik senkronizasyonunu engeller. Arama/mesaj alarmları, sohbet yedekleri, arama dizinleme ve şifreleme anahtarı doğrulamaları etkilenmez |
 | Otora Monitor | Medya oturumu listesini ekran kapalıyken en fazla 60 saniye, boştayken 15 saniye, oynatma sırasında 2 saniye yeniden kullanır; oturum değişiklikleri önbelleği anında geçersiz kılar |
 | MicroG (Morphe) | Ekran açıkken bağlantı denetimlerini (heartbeat) en az 15 dakika, yeniden denemeleri en az 5 dakika sonrasına zamanlar. Ekran kapalıyken bu alt sınırları sırasıyla 30 ve 15 dakikaya çıkarır ve cihaz uyanmalarını bastırır. Yeniden bağlanma ve bildirimler gecikebilir |
-| Güvenli Klasör (MicroG) / SystemUI | Güvenli Klasör’ün tüm pencereleri gizlendikten 4 saniye veya ekran kapandıktan 2,5 saniye sonra yalnızca klasördeki MicroG (Morphe) zorla durdurulur. Bölünmüş ekranda veya açılır pencerede görünürken durdurulmaz. Ana profil (kullanıcı 0) etkilenmez. Uyumlu bir uygulama yeniden açılana kadar bildirim gelmeyebilir. |
+| Güvenli Klasör (MicroG) / SystemUI | Güvenli Klasör’ün tüm pencereleri gizlendikten 4 saniye veya ekran kapandıktan 2,5 saniye sonra yalnızca klasördeki MicroG (Morphe) zorla durdurulur. Bölünmüş ekranda veya açılır pencerede görünürken durdurulmaz. Ana profildeki (kullanıcı 0) MicroG etkilenmez. Uyumlu bir uygulama yeniden açılana kadar bildirim gelmeyebilir. |
+| DevCheck / SystemUI | 0 numaralı kullanıcının DevCheck uygulaması gizlenip önbelleğe alındığında SystemUI, ekran açıksa 15 saniye, kapalıysa 3 saniye sonra uygulamayı zorla durdurur. Shizuku yardımcı işlemi de sonlanır. Kayan izleme penceresi veya bir hizmet etkinken uygulama çalışmaya devam eder. |
 | Threads ve Instagram | Tanılama yüklemelerini en az 6 saat erteler ve raporlama işlerini engeller. Instagram'da ayrıca Reels ön yüklemesini ve seçili periyodik anlık bildirim kontrollerini engeller; aynı arka plan veri çekme işinin yeniden zamanlanmasını 2 saatte bir ile sınırlar |
 | Samsung Health | Seçili rapor ve senkronizasyon alarmlarının cihazı uyandırmasını önler ve ekran kapalıyken bunları en az 4 saat erteler. Günlük işleme, su tüketimi önerileri, ana sayfa raporları ve yiyecek/su rozeti güncellemelerini engeller. Adım sayma ve sağlık verisi senkronizasyon işleri etkin kalır |
 | ChatGPT | Tüm etkinlikler kapatıldığında yeni konum isteklerini engeller ve raporlamayı sınırlar. Uzak oturum hizmetleri çalışmaya devam eder |
@@ -49,7 +50,10 @@ Ayarlara veya önbelleğe alınmış analiz sonuçlarına ihtiyaç duyan hook ba
 | Reddit | Arka plan alarm uyanmalarını azaltır; analizleri, deney senkronizasyonunu ve seçili öneri güncellemelerini engeller |
 | X (Twitter) | Arka plan uyanmalarını azaltır; kullanım raporlarını, yüklü uygulama kontrollerini ve analiz temizliğini engeller. Gizliyken veya ekran kapalıyken aynı işin yeniden zamanlanmasını 30 dakikada bir ile sınırlar |
 | YouTube ve YouTube (Morphe) | Tanılama yüklemelerini, arka planda oynatma cihazı taramalarını ve arama önerisi indirmelerini engeller. Bildirim kaydı, çevrimdışı videolar ve ayar senkronizasyonu etkilenmez |
-| Arka plan GPU ve yerel yığın temizliği (Sesame, LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Ayarlar, MacroDroid, Samsung Email) | Tüm pencereler ekrandan ayrıldıktan 1,5 saniye sonra serbest bırakılmamış GPU dokularını, glif önbelleklerini, gizli işleme bağlamlarını ve boş Scudo yerel yığınını geri kazanır (Google gizli yer paylaşımı pencerelerini de işler) |
+| Arka plan GPU ve yerel yığın temizliği (Sesame, LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Ayarlar, MacroDroid, Samsung Email, ECOVACS HOME, SmartThings, Tapo, Home Assistant, Govee Home, Weathernews, Keikyu App) | Tüm pencereler ekrandan ayrıldıktan 1,5 saniye sonra serbest bırakılmamış GPU dokularını, glif önbelleklerini, gizli işleme bağlamlarını ve boş Scudo yerel yığınını geri kazanır (Google gizli yer paylaşımı pencerelerini de işler) |
+| OneDrive, UgreenConnect, Telegram, Nature Remo, GitHub, Google Photos, Muse | Yedi uygulamanın tümünde Android API’leri kullanılarak bütün pencereler gizlendikten 1,5 saniye sonra GPU ve glif önbellekleri temizlenir. Muse (`com.facebook.aura`) FCM bildirimlerini almaya devam eder. |
+
+DevCheck, Pairip kullanır. Vector’da `com.android.systemui` paketini etkinleştirin ve `flar2.devcheck` paketini kapsam dışında bırakın. Varsayılan olarak açık olan bu seçenek, UID önem düzeyi veya ekran durumu değiştiğinde çalışır. SystemUI durdurmadan hemen önce ayarı, UID’yi, önem düzeyini ve görünür görevleri yeniden denetler. DevCheck zorla durdurulunca Shizuku veya Sui, `flar2.devcheck:shzk` yardımcı işlemini sonlandırır.
 
 Govee'nin başlatma korumasıyla çakışmamak için hazırlık yalnızca uygulama başlatmayı tamamladıktan sonra başlar. Bu noktadan önce başlamış keşifler bir sonraki kayıttan itibaren etkilenir.
 
@@ -93,7 +97,7 @@ Sabit bir pil veya bellek tasarrufu yüzdesi garanti edilmez. Geçmiş test notl
 2. App Battery Tools içinde **Durum** sekmesini açın ve analizin tamamlandığını doğrulayın.
 3. Hedef uygulamaları yeniden başlatın. İşletim sistemini yeniden başlatmak gerekmez.
 
-**Uygulamalar** sekmesinde genel bir anahtar ve uygulamaya özel anahtarlar yer alır. Windows ile Bağlantı'nın yedi seçeneğini, Simeji'nin ANR izleme ve bellek temizliğini ve Dynamic Island seçeneklerini bağımsız olarak açıp kapatabilirsiniz. Değişiklikleri uygulamak için ilgili uygulamayı yeniden başlatın. Modül SystemUI’ye yüklüyse Güvenli Klasör ayarları hemen uygulanır.
+**Uygulamalar** sekmesinde genel bir anahtar ve uygulamaya özel anahtarlar yer alır. Windows ile Bağlantı'nın yedi seçeneğini, Simeji'nin ANR izleme ve bellek temizliğini ve Dynamic Island seçeneklerini bağımsız olarak açıp kapatabilirsiniz. Değişiklikleri uygulamak için ilgili uygulamayı yeniden başlatın. Modül SystemUI’ye yüklüyse Güvenli Klasör’deki MicroG ve DevCheck ayarları hemen uygulanır.
 
 ### Çökme koruması (CrashGuard)
 

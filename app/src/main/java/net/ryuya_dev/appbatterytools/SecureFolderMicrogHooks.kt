@@ -40,7 +40,8 @@ internal class SecureFolderMicrogHooks(
                     uri == null ||
                         uri == ModuleProvider.SETTINGS_URI ||
                         uri.lastPathSegment == "enabled" ||
-                        uri.lastPathSegment == Policy.OPTION
+                        uri.lastPathSegment == Policy.OPTION ||
+                        uri.lastPathSegment == Policy.DEVCHECK_OPTION
                 )
                     dispatch(::refreshSettings)
             }
@@ -68,9 +69,13 @@ internal class SecureFolderMicrogHooks(
         }
     }
 
-    private fun settingsEnabled(): Boolean {
+    private fun settings(): Policy.Settings {
         val config = checkNotNull(callModuleProvider(app, "settings", Targets.SYSTEMUI, null))
-        return Policy.enabled(config.getBoolean("enabled"), config.getBoolean(Policy.OPTION))
+        return Policy.Settings(
+            master = config.getBoolean("enabled"),
+            microg = config.getBoolean(Policy.OPTION),
+            devcheck = config.getBoolean(Policy.DEVCHECK_OPTION),
+        )
     }
 
     private fun disable() {
@@ -81,22 +86,25 @@ internal class SecureFolderMicrogHooks(
 
     private fun refreshSettings() {
         try {
-            if (!settingsEnabled()) {
+            val settings = settings()
+            if (!settings.active) {
                 disable()
                 report("disabled", null, null)
                 return
             }
-            if (monitor == null) {
-                val uids =
-                    Policy.users
-                        .mapNotNull { user ->
-                            platform.microgUid(user)?.let { user to it }
+            val devCheckUid =
+                if (settings.devcheckEnabled) platform.packageUid(Policy.DEVCHECK_PACKAGE, 0)
+                else null
+            // DevCheck だけが有効で未導入なら、設定変更以外の監視は不要。
+            if (settings.microgEnabled || devCheckUid != null) {
+                val current =
+                    monitor
+                        ?: Monitor().also {
+                            monitor = it
+                            it.start()
                         }
-                        .toMap()
-                val next = Monitor(uids)
-                monitor = next
-                next.start()
-            }
+                current.configure(settings.microgEnabled, devCheckUid)
+            } else disable()
             reportActive()
         } catch (failure: Throwable) {
             disable()
@@ -109,23 +117,27 @@ internal class SecureFolderMicrogHooks(
     }
 
     /** 設定を入れ直した後に届いた旧リスナーや旧タイマーの通知は採用しない。 */
-    private inner class Monitor(private val uids: Map<Int, Int>) {
-        private val state = Policy.State(uids, ::schedule, main::removeCallbacksAndMessages)
+    private inner class Monitor {
+        @Volatile private var uids = emptyMap<Int, Int>()
+        private var state = Policy.State(uids, ::schedule, main::removeCallbacksAndMessages)
+        private val devCheck = Policy.DevCheckState(::schedule, main::removeCallbacksAndMessages)
+        private var screenOff = !platform.interactive()
         private val listeners = mutableListOf<Any>()
         private var registered = false
         private val screenReceiver =
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
-                    val screenOff = intent.action == Intent.ACTION_SCREEN_OFF
+                    val off = intent.action == Intent.ACTION_SCREEN_OFF
                     dispatch {
                         if (monitor !== this@Monitor) return@dispatch
-                        for (user in uids.keys) evaluate(user, screenOff)
+                        screenOff = off
+                        if (devCheck.running) evaluateDevCheck()
+                        for (user in uids.keys) evaluate(user, off)
                     }
                 }
             }
 
         fun start() {
-            state.enabled = true
             listeners += Policy.listenForRunning { platform.listen(it, ::onImportance) }
             // 稼働監視の境界をまたがない「前面からサービスへ」の移動も検出する。
             // 追加の境界を許可しない端末でも、登録済みの稼働監視は維持する。
@@ -141,14 +153,36 @@ internal class SecureFolderMicrogHooks(
                 Context.RECEIVER_EXPORTED,
             )
             registered = true
-            for ((user, uid) in uids) {
-                state.onImportance(uid, platform.importance(uid))
-                evaluate(user)
+        }
+
+        /** 切り替えた機能の予約だけを破棄し、もう一方の期限と前面 UID を維持する。 */
+        fun configure(microgEnabled: Boolean, devCheckUid: Int?) {
+            if (microgEnabled != state.enabled) {
+                state.enabled = false
+                uids =
+                    if (microgEnabled) {
+                        Policy.users
+                            .mapNotNull { user ->
+                                platform.packageUid(Targets.MICROG, user)?.let { user to it }
+                            }
+                            .toMap()
+                    } else emptyMap()
+                state = Policy.State(uids, ::schedule, main::removeCallbacksAndMessages)
+                state.enabled = microgEnabled
+                for ((user, uid) in uids) {
+                    state.onImportance(uid, platform.importance(uid))
+                    evaluate(user)
+                }
+            }
+            if (devCheck.uid != devCheckUid) {
+                devCheck.uid = devCheckUid
+                evaluateDevCheck()
             }
         }
 
         fun close() {
             state.enabled = false
+            devCheck.uid = null
             if (registered)
                 runCatching { app.unregisterReceiver(screenReceiver) }
                     .onFailure { Log.w("AppBatteryTools", "画面の監視を解除できませんでした", it) }
@@ -162,10 +196,19 @@ internal class SecureFolderMicrogHooks(
         }
 
         private fun onImportance(uid: Int, importance: Int) {
+            if (uid == devCheck.uid) {
+                dispatch {
+                    if (monitor !== this || uid != devCheck.uid) return@dispatch
+                    // 前面復帰を挟んだ場合は、再びキャッシュ待機中でも古い期限を引き継がない。
+                    devCheck.onImportance(uid, importance)
+                    if (devCheck.running) evaluateDevCheck()
+                }
+                return
+            }
             val user = Policy.userId(uid)
             val microg = uids[user] ?: return
             dispatch {
-                if (monitor !== this) return@dispatch
+                if (monitor !== this || uids[user] != microg) return@dispatch
                 // 複数の境界から遅れて届いた通知で停止済みの状態を巻き戻さない。
                 state.onImportance(uid, if (uid == microg) platform.importance(uid) else importance)
                 evaluate(user)
@@ -188,15 +231,32 @@ internal class SecureFolderMicrogHooks(
             )
         }
 
+        private fun evaluateDevCheck() {
+            val uid = devCheck.uid ?: return
+            devCheck.onImportance(uid, platform.importance(uid))
+            if (!devCheck.cached) return
+            devCheck.evaluate(
+                interactive = platform.interactive(),
+                hasVisibleTask = platform.hasVisibleTaskForPackage(Policy.DEVCHECK_PACKAGE, 0),
+                now = SystemClock.uptimeMillis(),
+                screenOff = screenOff,
+            )
+        }
+
         private fun schedule(ticket: Policy.Ticket) {
             main.postAtTime(
                 {
                     dispatch {
-                        if (monitor !== this || !state.isPending(ticket)) return@dispatch
+                        if (
+                            monitor !== this ||
+                                (!state.isPending(ticket) && !devCheck.isPending(ticket))
+                        )
+                            return@dispatch
                         try {
                             expire(ticket)
                         } finally {
                             state.discard(ticket)
+                            devCheck.discard(ticket)
                         }
                     }
                 },
@@ -207,32 +267,54 @@ internal class SecureFolderMicrogHooks(
 
         private fun expire(ticket: Policy.Ticket) {
             val user = ticket.userId
-            val uid = uids.getValue(user)
             // 設定通知の配信遅延や、予約後のアンインストール・再導入にも備える。
-            if (!settingsEnabled()) {
+            val settings = settings()
+            if (!settings.active) {
                 disable()
                 report("disabled", null, null)
                 return
             }
-            if (platform.microgUid(user) != uid) return
+            if (devCheck.isPending(ticket)) {
+                val uid =
+                    if (settings.devcheckEnabled) platform.packageUid(Policy.DEVCHECK_PACKAGE, 0)
+                    else null
+                devCheck.expire(
+                    ticket,
+                    uid,
+                    platform::importance,
+                    {
+                        platform.hasVisibleTaskForPackage(Policy.DEVCHECK_PACKAGE, 0)
+                    },
+                ) {
+                    stop(Policy.DEVCHECK_PACKAGE, 0)
+                }
+                return
+            }
+            if (!settings.microgEnabled) return
+            val uid = uids.getValue(user)
+            if (platform.packageUid(Targets.MICROG, user) != uid) return
             val visible = platform.hasVisibleTaskInUser(user)
             val importance = platform.importance(uid)
             val interactive = platform.interactive()
-            if (retired || module.isRetired) return
             state.expire(ticket, importance, interactive, visible) {
-                platform.forceStop(it)
-                stoppedCount++
-                reportActive()
+                stop(Targets.MICROG, it)
             }
+        }
+
+        private fun stop(packageName: String, user: Int) {
+            if (retired || module.isRetired) return
+            platform.forceStopPackage(packageName, user)
+            stoppedCount++
+            reportActive()
         }
     }
 }
 
-/** 未作成のユーザーや MicroG を確認できないユーザーだけを監視対象から外す。 */
-internal inline fun resolveMicrogUid(user: Int, lookup: () -> Int): Int? {
-    if (!Policy.isSecureFolderUser(user)) return null
+/** 対象外の組み合わせは照会せず、未導入や別ユーザーの UID は採用しない。 */
+internal inline fun resolvePackageUid(packageName: String, user: Int, lookup: () -> Int): Int? {
+    if (!Policy.canStop(packageName, user)) return null
     return try {
-        lookup().takeIf { Policy.userId(it) == user }
+        lookup().takeIf { it >= 0 && Policy.userId(it) == user }
     } catch (_: PackageManager.NameNotFoundException) {
         null
     } catch (_: SecurityException) {
@@ -271,12 +353,12 @@ private class SecureFolderPlatform(private val app: Application) {
 
     fun interactive() = power.isInteractive
 
-    fun microgUid(user: Int): Int? =
-        resolveMicrogUid(user) {
+    fun packageUid(packageName: String, user: Int): Int? =
+        resolvePackageUid(packageName, user) {
             // 未作成のユーザーに対する Context の生成を避け、ユーザー ID を直接指定する。
             getPackageUidAsUser.invoke(
                 app.packageManager,
-                Targets.MICROG,
+                packageName,
                 PackageManager.PackageInfoFlags.of(0L),
                 user,
             ) as Int
@@ -316,43 +398,56 @@ private class SecureFolderPlatform(private val app: Application) {
     }
     private val visibleField by lazy { TaskInfo::class.java.getField("isVisible") }
 
-    @Suppress("DEPRECATION")
-    fun hasVisibleTaskInUser(user: Int): Boolean {
-        val tasks = runCatching {
-            val service =
-                Class.forName("android.app.ActivityTaskManager")
-                    .getMethod("getService")
-                    .invoke(null)
-            Class.forName("android.app.IActivityTaskManager")
-                .getMethod(
-                    "getTasks",
-                    Integer.TYPE,
-                    java.lang.Boolean.TYPE,
-                    java.lang.Boolean.TYPE,
-                    Integer.TYPE,
-                )
-                .invoke(service, 32, false, false, -1) as List<*>
-        }
-            .getOrElse { manager.getRunningTasks(32) }
-        return tasks.any { task ->
-            taskUser.getInt(task) == user &&
-                (visibleMethod?.invoke(task) as? Boolean ?: visibleField.getBoolean(task))
-        }
+    private fun tasks(): List<*> {
+        val service =
+            Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
+        return Class.forName("android.app.IActivityTaskManager")
+            .getMethod(
+                "getTasks",
+                Integer.TYPE,
+                java.lang.Boolean.TYPE,
+                java.lang.Boolean.TYPE,
+                Integer.TYPE,
+            )
+            .invoke(service, 32, false, false, -1) as List<*>
     }
 
-    fun forceStop(user: Int) {
-        require(Policy.isSecureFolderUser(user))
+    private fun isVisible(task: Any?) =
+        visibleMethod?.invoke(task) as? Boolean ?: visibleField.getBoolean(task)
+
+    @Suppress("DEPRECATION")
+    fun hasVisibleTaskInUser(user: Int): Boolean = runCatching {
+        tasks()
+    }
+        .getOrElse { manager.getRunningTasks(32) }
+        .any { taskUser.getInt(it) == user && isVisible(it) }
+
+    fun hasVisibleTaskForPackage(packageName: String, user: Int): Boolean =
+        Policy.hasVisibleTaskForPackage(packageName, user) {
+            tasks().asSequence().map {
+                val info = it as TaskInfo
+                Policy.Task(
+                    taskUser.getInt(info),
+                    isVisible(info),
+                    info.topActivity?.packageName,
+                    info.baseActivity?.packageName,
+                )
+            }
+        }
+
+    fun forceStopPackage(packageName: String, user: Int) {
+        require(Policy.canStop(packageName, user))
         try {
             type
                 .getMethod("forceStopPackageAsUser", String::class.java, Integer.TYPE)
-                .invoke(manager, Targets.MICROG, user)
+                .invoke(manager, packageName, user)
         } catch (error: ReflectiveOperationException) {
             // 呼び出し先が例外を返したときは、同じ停止要求を二重送信しない。
             if (error is InvocationTargetException) throw error
             val service = type.getMethod("getService").invoke(null)
             Class.forName("android.app.IActivityManager")
                 .getMethod("forceStopPackage", String::class.java, Integer.TYPE)
-                .invoke(service, Targets.MICROG, user)
+                .invoke(service, packageName, user)
         }
     }
 }

@@ -4,7 +4,7 @@
 
 Instalasi memerlukan perangkat `arm64-v8a` yang menjalankan Android 15 (API 35) atau lebih baru.
 
-Modul Vector / Xposed untuk mengurangi konsumsi baterai dan memori yang tidak perlu pada aplikasi terpilih. App Battery Tools `v0.9.27` mendukung Android 15 hingga 17 (targetSdk 37), libxposed API 102, serta lokalisasi penuh dalam 10 bahasa.
+Modul Vector / Xposed untuk mengurangi konsumsi baterai dan memori yang tidak perlu pada aplikasi terpilih. App Battery Tools `v0.9.28` mendukung Android 15 hingga 17 (targetSdk 37), libxposed API 102, serta lokalisasi penuh dalam 10 bahasa.
 
 Anda dapat memasang atau memperbarui rilis stabil melalui [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) atau [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest).
 
@@ -16,7 +16,7 @@ Mulai otomatis setelah perangkat menyala dapat diaktifkan atau dinonaktifkan di 
 
 Inisialisasi hook yang memerlukan pengaturan atau hasil analisis tersimpan akan menunggu pembukaan kunci pengguna pertama setelah perangkat menyala. Penguncian layar biasa berikutnya tidak mengulangi inisialisasi. Perilaku penghematan daya dan keamanan layar mati yang ada tetap dipertahankan. Pengiriman status buka kunci bersifat berbasis peristiwa (event-driven), tanpa polling atau layanan residen baru.
 
-## Fitur yang didukung
+## Fitur yang didukung (43 aplikasi dan komponen)
 
 | Aplikasi atau komponen | Perilaku yang dapat dialihkan secara terpisah |
 | --- | --- |
@@ -41,7 +41,8 @@ Inisialisasi hook yang memerlukan pengaturan atau hasil analisis tersimpan akan 
 | LINE | Memblokir unggahan log, laporan penggunaan, serta sinkronisasi berkala uji coba gratis dan rekomendasi. Alarm panggilan dan pesan, pencadangan obrolan, pengindeksan pencarian, serta pemeriksaan kunci enkripsi tidak terpengaruh |
 | Otora Monitor | Menggunakan kembali daftar sesi media hingga 60 detik saat layar mati, 15 detik saat diam, atau 2 detik saat memutar; perubahan sesi langsung membatalkan cache |
 | MicroG (Morphe) | Saat layar menyala, menjadwalkan heartbeat minimal 15 menit ke depan dan percobaan ulang minimal 5 menit ke depan. Saat layar mati, menaikkan batas minimal tersebut menjadi 30 dan 15 menit serta menahan bangunnya perangkat. Penyambungan ulang dan notifikasi dapat tertunda |
-| Folder Aman (MicroG) / SystemUI | Menghentikan paksa hanya MicroG (Morphe) di Folder Aman 4 detik setelah semua jendela folder disembunyikan atau 2,5 detik setelah layar mati. MicroG tetap berjalan selama jendela terlihat dalam mode layar terbagi atau pop-up. Profil utama (pengguna 0) tidak terpengaruh. Notifikasi mungkin tidak masuk hingga aplikasi yang kompatibel dibuka kembali. |
+| Folder Aman (MicroG) / SystemUI | Menghentikan paksa hanya MicroG (Morphe) di Folder Aman 4 detik setelah semua jendela folder disembunyikan atau 2,5 detik setelah layar mati. MicroG tetap berjalan selama jendela terlihat dalam mode layar terbagi atau pop-up. MicroG di profil utama (pengguna 0) tidak terpengaruh. Notifikasi mungkin tidak masuk hingga aplikasi yang kompatibel dibuka kembali. |
+| DevCheck / SystemUI | Saat DevCheck pengguna 0 tidak terlihat dan prosesnya masuk ke cache, SystemUI menghentikan paksa aplikasi setelah 15 detik jika layar menyala atau 3 detik jika layar mati. Proses bantuan Shizuku juga berhenti. Aplikasi tetap berjalan selama monitor mengambang atau layanan masih aktif. |
 | Threads dan Instagram | Menunda unggahan diagnostik minimal 6 jam dan memblokir tugas pelaporan. Pada Instagram, juga memblokir pra-muat Reels dan pemeriksaan push berkala tertentu, serta membatasi penjadwalan ulang tugas pengambilan latar belakang yang sama menjadi paling banyak sekali setiap 2 jam |
 | Samsung Health | Mencegah alarm laporan dan sinkronisasi tertentu membangunkan perangkat serta menundanya minimal 4 jam saat layar mati. Memblokir pemrosesan log, saran hidrasi, laporan beranda, serta pembaruan lencana makanan dan air. Penghitungan langkah dan tugas sinkronisasi data kesehatan tetap aktif |
 | ChatGPT | Menahan permintaan lokasi baru saat semua aktivitas ditutup dan membatasi pelaporan. Layanan sesi jarak jauh tetap berjalan |
@@ -49,7 +50,10 @@ Inisialisasi hook yang memerlukan pengaturan atau hasil analisis tersimpan akan 
 | Reddit | Mengurangi bangunnya perangkat akibat alarm latar belakang serta memblokir analitik, sinkronisasi eksperimen, dan pembaruan rekomendasi tertentu |
 | X (Twitter) | Mengurangi bangunnya perangkat di latar belakang serta memblokir laporan penggunaan, pemeriksaan aplikasi terpasang, dan pembersihan analitik. Membatasi penjadwalan ulang tugas yang sama menjadi maksimal sekali setiap 30 menit saat tersembunyi atau layar mati |
 | YouTube dan YouTube (Morphe) | Memblokir unggahan diagnostik, pemindaian perangkat pemutar di latar belakang, dan pengunduhan saran pencarian. Pendaftaran notifikasi, video luring, dan sinkronisasi pengaturan tidak terpengaruh |
-| Pembersihan GPU & native heap latar belakang (Sesame, LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Pengaturan, MacroDroid, Samsung Email) | Membebaskan tekstur GPU yang belum dilepas, cache glif, konteks rendering tersembunyi, dan native heap Scudo bebas 1,5 detik setelah semua jendela meninggalkan layar (Google juga menangani jendela overlay tersembunyi) |
+| Pembersihan GPU & native heap latar belakang (Sesame, LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Pengaturan, MacroDroid, Samsung Email, ECOVACS HOME, SmartThings, Tapo, Home Assistant, Govee Home, Weathernews, Keikyu App) | Membebaskan tekstur GPU yang belum dilepas, cache glif, konteks rendering tersembunyi, dan native heap Scudo bebas 1,5 detik setelah semua jendela meninggalkan layar (Google juga menangani jendela overlay tersembunyi) |
+| OneDrive, UgreenConnect, Telegram, Nature Remo, GitHub, Google Photos, Muse | Ketujuh aplikasi menggunakan API Android untuk membersihkan cache GPU dan glif 1,5 detik setelah semua jendela tersembunyi. Muse (`com.facebook.aura`) tetap menerima notifikasi FCM. |
+
+DevCheck menggunakan Pairip. Di Vector, aktifkan `com.android.systemui` dan biarkan `flar2.devcheck` di luar cakupan modul. Opsi ini aktif secara default dan merespons perubahan tingkat kepentingan UID serta status layar. Sebelum menghentikan paksa DevCheck, SystemUI memeriksa kembali pengaturan, UID, tingkat kepentingan, dan tugas yang terlihat. Shizuku atau Sui kemudian menghentikan proses bantuan `flar2.devcheck:shzk`.
 
 Agar tidak berbenturan dengan proteksi startup Govee, persiapan baru dimulai setelah aplikasi selesai dinyalakan. Pencarian yang sudah berjalan sebelumnya akan terdampak mulai dari pendaftaran berikutnya.
 
@@ -93,7 +97,7 @@ Modul ini mencegah layanan penentuan lokasi berjalan ketika **Terima notifikasi 
 2. Buka tab **Status** di App Battery Tools dan pastikan analisis telah selesai.
 3. Mulai ulang aplikasi target. Tidak perlu memulai ulang OS.
 
-Tab **Aplikasi** memuat sakelar utama dan sakelar per aplikasi. Anda dapat mengaktifkan atau menonaktifkan masing-masing dari tujuh opsi Hubungkan ke Windows secara terpisah, begitu juga pemantauan ANR dan pembersihan memori Simeji serta opsi Dynamic Island. Mulai ulang aplikasi terkait untuk menerapkan perubahan. Jika modul sudah dimuat di SystemUI, pengaturan Folder Aman langsung berlaku.
+Tab **Aplikasi** memuat sakelar utama dan sakelar per aplikasi. Anda dapat mengaktifkan atau menonaktifkan masing-masing dari tujuh opsi Hubungkan ke Windows secara terpisah, begitu juga pemantauan ANR dan pembersihan memori Simeji serta opsi Dynamic Island. Mulai ulang aplikasi terkait untuk menerapkan perubahan. Jika modul sudah dimuat di SystemUI, pengaturan MicroG di Folder Aman dan DevCheck langsung berlaku.
 
 ### Perlindungan crash (CrashGuard)
 

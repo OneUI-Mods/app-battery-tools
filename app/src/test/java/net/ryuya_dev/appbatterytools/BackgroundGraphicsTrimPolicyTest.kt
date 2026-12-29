@@ -76,13 +76,8 @@ class BackgroundGraphicsTrimPolicyTest {
         for (name in
             listOf(
                 Targets.WINDOWS,
-                Targets.GOVEE,
                 Targets.SYSTEMUI,
-                Targets.ECOVACS,
                 Targets.LANDROP,
-                Targets.WEATHER,
-                Targets.SMARTTHINGS,
-                Targets.TAPO,
             )) {
             assertTrue(checkNotNull(Targets.find(name)).backgroundGraphicsOption == null)
         }
@@ -94,6 +89,13 @@ class BackgroundGraphicsTrimPolicyTest {
                 Targets.SETTINGS,
                 Targets.MACRODROID,
                 Targets.SAMSUNG_EMAIL,
+                Targets.ONEDRIVE,
+                Targets.UGREEN,
+                Targets.TELEGRAM,
+                Targets.NATURE_REMO,
+                Targets.GITHUB,
+                Targets.GOOGLE_PHOTOS,
+                Targets.MUSE,
             ),
             graphicsOnly.map { it.packageName }.toSet(),
         )

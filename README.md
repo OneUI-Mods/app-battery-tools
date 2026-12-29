@@ -4,7 +4,7 @@
 
 インストールにはAndroid 15（API 35）以降の `arm64-v8a` 端末が必要です。
 
-対象アプリごとの不要な電池・メモリ消費を抑えるVector / Xposedモジュールです。`v0.9.27` はAndroid 15〜17（targetSdk 37）、libxposed API 102、および全10言語のローカライズに対応します。
+対象アプリごとの不要な電池・メモリ消費を抑えるVector / Xposedモジュールです。`v0.9.28` はAndroid 15〜17（targetSdk 37）、libxposed API 102、および全10言語のローカライズに対応します。
 
 安定版は [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) または [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest) からインストール・更新できます。
 
@@ -16,7 +16,7 @@
 
 設定や保存済みの解析結果を使うフックの初期化は、端末起動後の初回ロック解除を待ってから行います。通常の再ロックで初期化をやり直すことはありません。既存の消灯時の省電力・セキュリティ動作は維持します。解除待ちは通知で行い、定期的な確認や新しい常駐サービスは追加しません。
 
-## 対応機能
+## 対応機能（対象アプリ・システムコンポーネント計43件）
 
 | アプリ | 個別に切り替えできる処理 |
 | --- | --- |
@@ -41,7 +41,8 @@
 | LINE | ログ送信や利用統計の集計、無料体験やおすすめの定期同期を停止。通話・通知のアラーム、トークのバックアップや検索、暗号鍵の検証は対象外 |
 | Otora Monitor | メディアセッション一覧を消灯中は最長60秒、点灯中は停止時15秒、再生時2秒まで再利用。セッションの変更通知で即時破棄 |
 | MicroG (Morphe) | 画面点灯中は接続確認を15分後以降、再接続を5分後以降に予約。消灯中は接続確認を30分後以降、再接続を15分後以降に予約し、端末の起床を抑制。再接続や通知が遅れる場合があります |
-| セキュリティフォルダ (MicroG) / SystemUI | フォルダ内の画面がすべて非表示になってから4秒後、または画面消灯から2.5秒後に、フォルダ内のMicroG（Morphe）だけを強制停止します。分割画面やポップアップで表示中は停止しません。通常側（ユーザー0）には影響しません。次に対応アプリが起動するまで通知が届かない場合があります。 |
+| セキュリティフォルダ (MicroG) / SystemUI | フォルダ内の画面がすべて非表示になってから4秒後、または画面消灯から2.5秒後に、フォルダ内のMicroG（Morphe）だけを強制停止します。分割画面やポップアップで表示中は停止しません。ユーザー0のMicroGは対象外です。次に対応アプリが起動するまで通知が届かない場合があります。 |
+| DevCheck / SystemUI | ユーザー0のDevCheckが非表示でキャッシュ待機に入ると、点灯中は15秒後、消灯中は3秒後に強制停止し、Shizuku補助プロセスも終了させます。フローティングモニターやサービスの動作中は停止しません。 |
 | Threads・Instagram | 診断データの送信を6時間後以降に延ばし、集計ジョブを停止。Instagramではリールの先読みと一部のプッシュ通知の定期確認も停止し、同じバックグラウンド取得ジョブの再予約を2時間に1回までに制限 |
 | Samsung Health | レポートや自動同期による起床を抑え、消灯中は4時間後以降に延期。ログ処理、水分補給の提案、ホームのレポート、食事・水分のバッジ更新を停止。歩数計測と健康データの同期ジョブは対象外 |
 | ChatGPT | アプリの画面をすべて閉じた後の新しい位置取得要求と集計処理を制限。リモートセッションのサービスは停止しません |
@@ -49,7 +50,10 @@
 | Reddit | 非表示時のアラームによる起床を抑え、利用統計の集計・送信、実験設定の同期、一部のおすすめ更新を停止 |
 | X (Twitter) | 非表示時の起床を抑え、利用ログの送信、インストール済みアプリの調査、分析データの整理を停止。消灯中または非表示時は同じジョブの再予約を30分に1回までに制限 |
 | YouTube・YouTube (Morphe) | 診断データの送信、バックグラウンドでの再生機器の探索、検索候補の取得を停止。通知登録、オフライン動画、設定の同期は対象外 |
-| バックグラウンドGPU・ネイティブヒープ解放対象（セサミ、LINE、Threads、Instagram、Samsung Health、ChatGPT、Speedtest、Reddit、X (Twitter)、YouTube、YouTube (Morphe)、Google、Samsung Capture、設定、MacroDroid、Samsung Email） | すべての画面が非表示になってから1.5秒後に、未解放のGPUテクスチャ・グリフキャッシュ・非表示描画コンテキストと未使用ネイティブヒープ（Scudo）を回収（Googleはオーバーレイウィンドウの非表示にも対応） |
+| バックグラウンドGPU・ネイティブヒープ解放対象（セサミ、LINE、Threads、Instagram、Samsung Health、ChatGPT、Speedtest、Reddit、X (Twitter)、YouTube、YouTube (Morphe)、Google、Samsung Capture、設定、MacroDroid、Samsung Email、ECOVACS HOME、SmartThings、Tapo、Home Assistant、Govee Home、ウェザーニュース、京急アプリ） | すべての画面が非表示になってから1.5秒後に、未解放のGPUテクスチャ・グリフキャッシュ・非表示描画コンテキストと未使用ネイティブヒープ（Scudo）を回収（Googleはオーバーレイウィンドウの非表示にも対応） |
+| OneDrive、UgreenConnect、Telegram、Nature Remo、GitHub、Google Photos、Muse | 7アプリとも Android 標準 API で全ウィンドウが非表示になってから1.5秒後にGPU・グリフキャッシュを解放します。Muse（`com.facebook.aura`）のFCM通知は止めません。 |
+
+DevCheck は Pairip 搭載のため、Vector では `flar2.devcheck` を選択せず、`com.android.systemui` を有効にします。既定でオンのこの機能は、UID の重要度と画面状態の変化を受けて動作します。停止直前に設定・UID・重要度・可視タスクを再確認し、DevCheck の強制停止に伴って Shizuku / Sui が補助プロセス `flar2.devcheck:shzk` を終了します。
 
 Goveeは起動保護との競合を避け、起動処理が終わってから準備します。それ以前に開始済みの探索には次回登録から作用します。
 
@@ -93,7 +97,7 @@ LANDropは画面が所有するエンジンの終了を確認した場合だけ�
 2. App Battery Toolsの「状態」で解析完了を確認します。
 3. 対象アプリを再起動します。OSの再起動は不要です。
 
-「アプリ」タブに全体スイッチとアプリ別スイッチがあります。Windowsにリンクの7項目、SimejiのANR監視停止とメモリ解放、Dynamic Islandの各項目は個別に切り替えできます。設定変更は対象アプリの再起動後に反映されます。セキュリティフォルダの設定は、モジュールがSystemUIに読み込まれていれば再起動なしで反映されます。
+「アプリ」タブに全体スイッチとアプリ別スイッチがあります。Windowsにリンクの7項目、SimejiのANR監視停止とメモリ解放、Dynamic Islandの各項目は個別に切り替えできます。設定変更は対象アプリの再起動後に反映されます。セキュリティフォルダのMicroGとDevCheckの設定は、モジュールがSystemUIに読み込まれていれば再起動なしで反映されます。
 
 ### クラッシュ保護（CrashGuard）
 

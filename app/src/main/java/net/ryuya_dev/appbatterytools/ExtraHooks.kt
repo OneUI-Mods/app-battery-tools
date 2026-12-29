@@ -137,23 +137,16 @@ internal class ExtraHooks(
                     SecureFolderMicrogHooks(module, context, report).install()
                     return@transaction
                 }
-                Targets.GOVEE -> {
-                    BleWifiHooks(
-                            module,
-                            context,
-                            report,
-                            requireWifi = config.getBoolean("govee_wifi"),
-                        )
-                        .install()
-                    return@transaction
-                }
+                Targets.GOVEE,
                 Targets.SESAME -> {
-                    val requireForeground = config.getBoolean("sesame_bg_ble")
-                    val requireWifi = config.getBoolean("sesame_wifi")
-                    val alwaysBlock = config.getBoolean("sesame_ble_off")
+                    val sesame = target.packageName == Targets.SESAME
+                    val requireForeground = sesame && config.getBoolean("sesame_bg_ble")
+                    val requireWifi = config.getBoolean(if (sesame) "sesame_wifi" else "govee_wifi")
+                    val alwaysBlock = sesame && config.getBoolean("sesame_ble_off")
                     val useBleHook = requireForeground || requireWifi || alwaysBlock
-                    val useGpuTrim = config.getBoolean("sesame_bg_gpu_trim")
-                    val useSpacerFix = config.getBoolean("sesame_compact_spacer")
+                    val useGpuTrim =
+                        config.getBoolean(checkNotNull(target.backgroundGraphicsOption).key)
+                    val useSpacerFix = sesame && config.getBoolean("sesame_compact_spacer")
                     if (useBleHook) {
                         BleWifiHooks(
                                 module,
@@ -196,7 +189,7 @@ internal class ExtraHooks(
                     return@transaction
                 }
                 Targets.EQ -> equalizer(config)
-                Targets.ECOVACS -> ecovacs(config)
+                Targets.ECOVACS -> if (config.getBoolean("ecovacs_release")) ecovacs(config)
                 Targets.LANDROP,
                 Targets.CONTINUITY ->
                     LifecycleHooks(module, context, report, ::changed).install(config)
@@ -213,12 +206,10 @@ internal class ExtraHooks(
                 Targets.SMARTTHINGS,
                 Targets.TAPO,
                 Targets.SIMEJI -> CleanupHooks(module, context, report, ::changed).install(config)
-                else -> {
-                    val option = checkNotNull(target.backgroundGraphicsOption)
-                    check(
-                        target.rule == BackgroundGraphicsTrimPolicy.RULE &&
-                            config.getBoolean(option.key),
-                    )
+                else -> check(target.rule == BackgroundGraphicsTrimPolicy.RULE)
+            }
+            target.backgroundGraphicsOption?.let {
+                if (config.getBoolean(it.key)) {
                     BackgroundGraphicsTrimHooks(module, context, report, ::changed).install()
                 }
             }

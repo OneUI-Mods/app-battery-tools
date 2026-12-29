@@ -33,6 +33,13 @@
         <package android:name="com.android.settings" />
         <package android:name="com.arlosoft.macrodroid" />
         <package android:name="com.samsung.android.email.provider" />
+        <package android:name="com.microsoft.skydrive" />
+        <package android:name="com.ugreen.aiot.connect" />
+        <package android:name="org.telegram.messenger.web" />
+        <package android:name="global.nature.remo" />
+        <package android:name="com.github.android" />
+        <package android:name="com.google.android.apps.photos" />
+        <package android:name="com.facebook.aura" />
         <package android:name="app.landrop.landrop_flutter" />
         <package android:name="com.samsung.android.mcfds" />
         <package android:name="com.samsung.android.sead" />

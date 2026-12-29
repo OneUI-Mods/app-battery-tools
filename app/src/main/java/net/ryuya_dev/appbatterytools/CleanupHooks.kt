@@ -38,9 +38,9 @@ internal class CleanupHooks(
             Targets.KEIKYU -> if (config.getBoolean("keikyu_marketing_alarms")) keikyu(config)
             Targets.HOME_ASSISTANT ->
                 if (config.getBoolean("homeassistant_location")) homeAssistant(config)
-            Targets.WEATHER -> weather(config)
-            Targets.SMARTTHINGS -> smartThings(config)
-            Targets.TAPO -> tapo(config)
+            Targets.WEATHER -> if (config.getBoolean("weather_timer")) weather(config)
+            Targets.SMARTTHINGS -> if (config.getBoolean("smartthings_release")) smartThings(config)
+            Targets.TAPO -> if (config.getBoolean("tapo_release")) tapo(config)
             Targets.SIMEJI -> {
                 if (config.getBoolean("simeji_anr")) {
                     module.hook(method(config, "simeji_schedule")).intercept {

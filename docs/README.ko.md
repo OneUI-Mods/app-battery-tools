@@ -4,7 +4,7 @@
 
 설치하려면 Android 15(API 35) 이상을 실행하는 `arm64-v8a` 기기가 필요합니다.
 
-선택한 앱의 불필요한 배터리 및 메모리 소모를 줄여 주는 Vector / Xposed 모듈입니다. App Battery Tools `v0.9.27`은 Android 15~17(targetSdk 37), libxposed API 102 및 10개 언어 전체 현지화를 지원합니다.
+선택한 앱의 불필요한 배터리 및 메모리 소모를 줄여 주는 Vector / Xposed 모듈입니다. App Battery Tools `v0.9.28`은 Android 15~17(targetSdk 37), libxposed API 102 및 10개 언어 전체 현지화를 지원합니다.
 
 안정 버전은 [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) 또는 [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest)에서 설치하거나 업데이트할 수 있습니다.
 
@@ -16,7 +16,7 @@
 
 설정이나 캐시된 분석 결과가 필요한 훅 초기화는 기기 부팅 후 첫 번째 사용자 잠금 해제를 기다렸다가 진행됩니다. 이후 일반적인 화면 잠금에서는 초기화를 다시 수행하지 않습니다. 기존의 화면 꺼짐 절전 및 보안 동작은 그대로 유지됩니다. 잠금 해제 감지는 이벤트 기반으로 동작하며 주기적 확인이나 새로운 상주 서비스를 추가하지 않습니다.
 
-## 지원 기능
+## 지원 기능 (앱 및 구성 요소 43개)
 
 | 앱 또는 구성 요소 | 개별적으로 전환할 수 있는 동작 |
 | --- | --- |
@@ -41,7 +41,8 @@
 | LINE | 로그 업로드, 사용 통계 집계 및 무료 체험·추천 항목의 주기적 동기화 차단. 통화·메시지 알람, 대화 백업, 검색 인덱싱, 암호화 키 검증은 영향 없음 |
 | Otora Monitor | 미디어 세션 목록을 화면 꺼짐 시 최대 60초, 대기 시 15초, 재생 시 2초 동안 재사용. 세션 변경 알림 시 즉시 캐시 무효화 |
 | MicroG (Morphe) | 화면 켜짐 시 연결 확인(하트비트)을 최소 15분 뒤, 재연결 시도를 최소 5분 뒤로 예약. 화면 꺼짐 시 각각 최소 30분, 15분으로 늘리고 기기 깨우기 억제. 재연결이나 알림이 지연될 수 있음 |
-| 보안 폴더 (MicroG) / SystemUI | 보안 폴더의 모든 창이 사라진 후 4초 뒤 또는 화면이 꺼진 후 2.5초 뒤에 폴더 내 MicroG(Morphe)만 강제 종료합니다. 분할 화면이나 팝업으로 보이는 동안에는 종료하지 않습니다. 기본 프로필(사용자 0)에는 영향을 주지 않습니다. 호환 앱을 다시 실행할 때까지 알림이 오지 않을 수 있습니다. |
+| 보안 폴더 (MicroG) / SystemUI | 보안 폴더의 모든 창이 사라진 후 4초 뒤 또는 화면이 꺼진 후 2.5초 뒤에 폴더 내 MicroG(Morphe)만 강제 종료합니다. 분할 화면이나 팝업으로 보이는 동안에는 종료하지 않습니다. 기본 프로필(사용자 0)의 MicroG에는 영향을 주지 않습니다. 호환 앱을 다시 실행할 때까지 알림이 오지 않을 수 있습니다. |
+| DevCheck / SystemUI | 사용자 0의 DevCheck가 보이지 않고 캐시 상태가 되면 화면이 켜져 있을 때는 15초 후, 꺼져 있을 때는 3초 후에 강제 종료합니다. Shizuku 보조 프로세스도 함께 종료됩니다. 플로팅 모니터나 서비스가 실행 중이면 종료하지 않습니다. |
 | Threads · Instagram | 진단 데이터 업로드를 최소 6시간 뒤로 지연하고 집계 작업 차단. Instagram에서는 릴스 미리 불러오기와 일부 주기적 푸시 확인도 차단하며 동일한 백그라운드 가져오기 작업의 재예약을 2시간에 1회로 제한 |
 | Samsung Health | 리포트 및 자동 동기화 알람의 기기 깨우기를 억제하고 화면 꺼짐 중 최소 4시간 뒤로 연기. 로그 처리, 수분 섭취 제안, 홈 리포트, 식사·수분 배지 업데이트 차단. 걸음 수 측정과 건강 데이터 동기화 작업은 유지 |
 | ChatGPT | 앱 화면이 모두 닫힌 상태에서 새로운 위치 요청을 억제하고 집계 처리를 제한. 원격 세션 서비스는 중지하지 않음 |
@@ -49,7 +50,10 @@
 | Reddit | 백그라운드 알람으로 인한 기기 깨우기를 줄이고 사용 통계 수집·전송, 실험 설정 동기화, 일부 추천 업데이트 차단 |
 | X (Twitter) | 백그라운드 깨우기를 줄이고 사용 로그 전송, 설치된 앱 조회, 분석 데이터 정리 차단. 숨김 상태 또는 화면 꺼짐 중 동일 작업의 재예약을 30분에 1회로 제한 |
 | YouTube · YouTube (Morphe) | 진단 데이터 업로드, 백그라운드 재생 기기 검색, 추천 검색어 다운로드 차단. 알림 등록, 오프라인 동영상, 설정 동기화는 영향 없음 |
-| 백그라운드 GPU 및 네이티브 힙 정리 (Sesame, LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, 설정, MacroDroid, Samsung Email) | 모든 창이 화면에서 사라진 지 1.5초 후 미해제 GPU 텍스처, 글리프 캐시, 숨겨진 렌더링 컨텍스트 및 미사용 Scudo 네이티브 힙 회수(Google은 숨겨진 오버레이 창도 처리) |
+| 백그라운드 GPU 및 네이티브 힙 정리 (Sesame, LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, 설정, MacroDroid, Samsung Email, ECOVACS HOME, SmartThings, Tapo, Home Assistant, Govee Home, Weathernews, Keikyu App) | 모든 창이 화면에서 사라진 지 1.5초 후 미해제 GPU 텍스처, 글리프 캐시, 숨겨진 렌더링 컨텍스트 및 미사용 Scudo 네이티브 힙 회수(Google은 숨겨진 오버레이 창도 처리) |
+| OneDrive, UgreenConnect, Telegram, Nature Remo, GitHub, Google Photos, Muse | 7개 앱 모두 Android 표준 API를 사용하여 모든 창이 숨겨진 후 1.5초 뒤에 GPU 및 글리프 캐시를 비웁니다. Muse(`com.facebook.aura`)의 FCM 알림은 그대로 수신됩니다. |
+
+DevCheck에는 Pairip이 포함되어 있으므로 Vector에서 `com.android.systemui`를 활성화하고 `flar2.devcheck`는 적용 범위에서 제외하세요. 이 옵션은 기본적으로 켜져 있으며 UID 중요도와 화면 상태가 변경될 때 동작합니다. SystemUI는 종료 직전에 설정, UID, 중요도와 표시 중인 작업을 다시 확인합니다. DevCheck가 강제 종료되면 Shizuku 또는 Sui가 보조 프로세스 `flar2.devcheck:shzk`를 종료합니다.
 
 Govee의 시작 보호 기능과 충돌하지 않도록 앱 시작이 완료된 뒤에만 준비를 시작합니다. 그 이전에 이미 시작된 검색에는 다음 등록 시점부터 적용됩니다.
 
@@ -93,7 +97,7 @@ LANDrop은 해당 화면이 소유한 엔진이 종료된 것을 확인한 경�
 2. App Battery Tools의 **상태** 탭에서 분석이 완료되었는지 확인합니다.
 3. 대상 앱을 다시 시작합니다. OS 재부팅은 필요하지 않습니다.
 
-**앱** 탭에는 전체 스위치와 앱별 스위치가 있습니다. Windows와 연결의 7개 항목, Simeji의 ANR 감시 중지 및 메모리 정리, Dynamic Island의 각 항목은 개별적으로 켜고 끌 수 있습니다. 변경 사항은 대상 앱을 다시 시작하면 적용됩니다. 모듈이 SystemUI에 로드되어 있으면 보안 폴더 설정이 즉시 적용됩니다.
+**앱** 탭에는 전체 스위치와 앱별 스위치가 있습니다. Windows와 연결의 7개 항목, Simeji의 ANR 감시 중지 및 메모리 정리, Dynamic Island의 각 항목은 개별적으로 켜고 끌 수 있습니다. 변경 사항은 대상 앱을 다시 시작하면 적용됩니다. 모듈이 SystemUI에 로드되어 있으면 보안 폴더의 MicroG 및 DevCheck 설정이 즉시 적용됩니다.
 
 ### 크래시 보호 (CrashGuard)
 

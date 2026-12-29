@@ -4,7 +4,7 @@
 
 La instalación requiere un dispositivo `arm64-v8a` con Android 15 (API 35) o posterior.
 
-Un módulo de Vector / Xposed que reduce el consumo innecesario de batería y memoria en aplicaciones seleccionadas. App Battery Tools `v0.9.27` es compatible con Android 15 a 17 (targetSdk 37), libxposed API 102 y localización completa en 10 idiomas.
+Un módulo de Vector / Xposed que reduce el consumo innecesario de batería y memoria en aplicaciones seleccionadas. App Battery Tools `v0.9.28` es compatible con Android 15 a 17 (targetSdk 37), libxposed API 102 y localización completa en 10 idiomas.
 
 Puedes instalar o actualizar la versión estable desde [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) o [GitHub Releases](https://github.com/OneUI-Mods/app-battery-tools/releases/latest).
 
@@ -16,7 +16,7 @@ El inicio automático tras el arranque del dispositivo se puede activar o desact
 
 La inicialización de los hooks que necesitan ajustes o resultados de análisis en caché espera al primer desbloqueo del usuario tras el arranque del dispositivo. Un bloqueo de pantalla habitual posterior no repite la inicialización. Se mantiene el comportamiento existente de ahorro de energía y seguridad con la pantalla apagada. La notificación de desbloqueo funciona basada en eventos, sin sondeos ni nuevos servicios residentes.
 
-## Funciones compatibles
+## Funciones compatibles (43 aplicaciones y componentes)
 
 | Aplicación o componente | Comportamiento conmutable de forma independiente |
 | --- | --- |
@@ -41,7 +41,8 @@ La inicialización de los hooks que necesitan ajustes o resultados de análisis 
 | LINE | Bloquea subidas de registros, informes de uso y sincronizaciones periódicas de pruebas gratuitas y recomendaciones. Las alarmas de llamadas y mensajes, copias de seguridad de chats, indexación de búsqueda y comprobaciones de claves de cifrado no se ven afectadas |
 | Otora Monitor | Reutiliza la lista de sesiones multimedia hasta 60 segundos con la pantalla apagada, 15 segundos en reposo o 2 segundos durante la reproducción; los cambios de sesión invalidan la caché de inmediato |
 | MicroG (Morphe) | Con la pantalla encendida, programa los latidos (heartbeats) al menos 15 minutos después y los reintentos al menos 5 minutos después. Con la pantalla apagada, amplía esos mínimos a 30 y 15 minutos respectivamente y suprime los despertares del dispositivo. Las reconexiones y notificaciones pueden retrasarse |
-| Carpeta segura (MicroG) / SystemUI | Fuerza el cierre de MicroG (Morphe) solo en Carpeta segura 4 segundos después de ocultarse todas sus ventanas o 2,5 segundos después de apagarse la pantalla. MicroG sigue activo si hay ventanas visibles en pantalla dividida o en vista emergente. El perfil principal (usuario 0) no se ve afectado. Es posible que no lleguen notificaciones hasta que se vuelva a abrir una aplicación compatible. |
+| Carpeta segura (MicroG) / SystemUI | Fuerza el cierre de MicroG (Morphe) solo en Carpeta segura 4 segundos después de ocultarse todas sus ventanas o 2,5 segundos después de apagarse la pantalla. MicroG sigue activo si hay ventanas visibles en pantalla dividida o en vista emergente. El ajuste no afecta a MicroG en el perfil principal (usuario 0). Es posible que no lleguen notificaciones hasta que se vuelva a abrir una aplicación compatible. |
+| DevCheck / SystemUI | Cuando DevCheck del usuario 0 está oculto y en caché, SystemUI fuerza su cierre tras 15 segundos con la pantalla encendida o 3 segundos con la pantalla apagada. También se cierra su proceso auxiliar de Shizuku. La app sigue activa mientras funcione el monitor flotante o algún servicio. |
 | Threads e Instagram | Retrasa las subidas de diagnóstico al menos 6 horas y bloquea las tareas de informes. En Instagram también bloquea la precarga de Reels y comprobaciones periódicas seleccionadas de notificaciones push, y limita la reprogramación de la misma tarea de obtención en segundo plano a una vez cada 2 horas |
 | Samsung Health | Impide que determinadas alarmas de informes y sincronización despierten el dispositivo y las aplaza al menos 4 horas con la pantalla apagada. Bloquea el procesamiento de registros, sugerencias de hidratación, informes de inicio y actualizaciones de insignias de comida y agua. El conteo de pasos y las tareas de sincronización de datos de salud siguen activos |
 | ChatGPT | Suprime nuevas solicitudes de ubicación cuando todas las actividades están cerradas y limita los informes. Los servicios de sesión remota siguen en ejecución |
@@ -49,7 +50,10 @@ La inicialización de los hooks que necesitan ajustes o resultados de análisis 
 | Reddit | Reduce los despertares por alarmas en segundo plano y bloquea la analítica, la sincronización de experimentos y determinadas actualizaciones de recomendaciones |
 | X (Twitter) | Reduce los despertares en segundo plano y bloquea informes de uso, comprobaciones de apps instaladas y limpieza de analítica. Limita la reprogramación de la misma tarea a una vez cada 30 minutos cuando está oculta o con la pantalla apagada |
 | YouTube y YouTube (Morphe) | Bloquea subidas de diagnóstico, escaneos en segundo plano de dispositivos de reproducción y descargas de sugerencias de búsqueda. El registro de notificaciones, los vídeos sin conexión y la sincronización de ajustes no se ven afectados |
-| Limpieza en segundo plano de GPU y heap nativo (Sesame, LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Ajustes, MacroDroid, Samsung Email) | Libera texturas de GPU no liberadas, cachés de glifos, contextos de renderizado ocultos y heap nativo Scudo libre 1,5 segundos después de que todas las ventanas salgan de la pantalla (Google también gestiona ventanas superpuestas ocultas) |
+| Limpieza en segundo plano de GPU y heap nativo (Sesame, LINE, Threads, Instagram, Samsung Health, ChatGPT, Speedtest, Reddit, X (Twitter), YouTube, YouTube (Morphe), Google, Samsung Capture, Ajustes, MacroDroid, Samsung Email, ECOVACS HOME, SmartThings, Tapo, Home Assistant, Govee Home, Weathernews, Keikyu App) | Libera texturas de GPU no liberadas, cachés de glifos, contextos de renderizado ocultos y heap nativo Scudo libre 1,5 segundos después de que todas las ventanas salgan de la pantalla (Google también gestiona ventanas superpuestas ocultas) |
+| OneDrive, UgreenConnect, Telegram, Nature Remo, GitHub, Google Photos, Muse | Las siete aplicaciones usan las API de Android para borrar las cachés de GPU y de glifos 1,5 segundos después de ocultarse todas las ventanas. Muse (`com.facebook.aura`) sigue recibiendo notificaciones de FCM. |
+
+DevCheck usa Pairip. En Vector, activa `com.android.systemui` y deja `flar2.devcheck` fuera del ámbito del módulo. Esta opción está activada de forma predeterminada y responde a los cambios de importancia del UID y de estado de la pantalla. Antes de forzar el cierre, SystemUI vuelve a comprobar el ajuste, el UID, su importancia y las tareas visibles. Cuando se cierra DevCheck, Shizuku o Sui finaliza el proceso auxiliar `flar2.devcheck:shzk`.
 
 Para evitar conflictos con la protección de inicio de Govee, la preparación comienza solo después de que la aplicación termine de arrancar. Los descubrimientos iniciados antes de ese momento se verán afectados a partir de su siguiente registro.
 
@@ -93,7 +97,7 @@ El módulo evita que su servicio de posicionamiento se ejecute cuando **Recibir 
 2. Abre la pestaña **Estado** en App Battery Tools y confirma que el análisis haya finalizado.
 3. Reinicia las aplicaciones objetivo. No es necesario reiniciar el sistema operativo.
 
-La pestaña **Apps** incluye un interruptor general e interruptores individuales por aplicación. Puedes activar o desactivar de forma independiente cada una de las siete opciones de Enlace a Windows, así como el monitoreo ANR y limpieza de memoria de Simeji y las opciones de Dynamic Island. Reinicia la aplicación afectada para aplicar los cambios. Si el módulo ya está cargado en SystemUI, los ajustes de Carpeta segura se aplican de inmediato.
+La pestaña **Apps** incluye un interruptor general e interruptores individuales por aplicación. Puedes activar o desactivar de forma independiente cada una de las siete opciones de Enlace a Windows, así como el monitoreo ANR y limpieza de memoria de Simeji y las opciones de Dynamic Island. Reinicia la aplicación afectada para aplicar los cambios. Si el módulo ya está cargado en SystemUI, los ajustes de MicroG en Carpeta segura y de DevCheck se aplican de inmediato.
 
 ### Protección contra cierres inesperados (CrashGuard)
 
