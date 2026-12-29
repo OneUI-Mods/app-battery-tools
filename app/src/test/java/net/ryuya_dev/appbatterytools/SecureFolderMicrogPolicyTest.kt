@@ -1,5 +1,7 @@
 package net.ryuya_dev.appbatterytools
 
+import android.content.pm.PackageManager
+import java.lang.reflect.InvocationTargetException
 import net.ryuya_dev.appbatterytools.SecureFolderMicrogPolicy as Policy
 import org.junit.Assert.*
 import org.junit.Test
@@ -33,6 +35,40 @@ class SecureFolderMicrogPolicyTest {
         interactive: Boolean = true,
         visible: Boolean = false,
     ) = state.expire(ticket, importance, interactive, visible) { stopped.add(it) }
+
+    @Test
+    fun missingUsersDoNotDiscardTheInstalledMicrogUid() {
+        for (failure in
+            listOf(
+                PackageManager.NameNotFoundException(),
+                SecurityException(),
+                IllegalArgumentException(),
+                IllegalStateException(),
+            )) {
+            val uids =
+                Policy.users.mapNotNull { user ->
+                    resolveMicrogUid(user) {
+                        if (user != 150) throw InvocationTargetException(failure)
+                        microg
+                    }
+                }
+            assertEquals(listOf(microg), uids)
+        }
+    }
+
+    @Test
+    fun lookupRejectsUnrelatedUsersAndPropagatesUnexpectedFailures() {
+        assertNull(resolveMicrogUid(0) { error("対象外のユーザーを照会しました") })
+        assertNull(resolveMicrogUid(151) { microg })
+        assertEquals(other, resolveMicrogUid(160) { other })
+        val failure = InvocationTargetException(UnsupportedOperationException())
+        assertSame(
+            failure,
+            assertThrows(InvocationTargetException::class.java) {
+                resolveMicrogUid(150) { throw failure }
+            },
+        )
+    }
 
     @Test
     fun listenerUsesFirstSupportedCutpointAndPropagatesTotalFailure() {

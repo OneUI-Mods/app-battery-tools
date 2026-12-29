@@ -22,6 +22,7 @@ import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface.HotReloadedParam
 import io.github.libxposed.api.XposedModuleInterface.HotReloadingParam
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
+import java.lang.reflect.InvocationTargetException
 import java.util.IdentityHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import net.ryuya_dev.appbatterytools.startup.FirstUnlockGate
@@ -30,6 +31,15 @@ import net.ryuya_dev.appbatterytools.startup.guardStartup
 /** attach 直後は Context 側の参照が未設定でも、呼び出し先の Application は既に使える。 */
 internal inline fun <T : Any> startupApplication(attached: T?, fallback: () -> T?): T? =
     attached ?: fallback()
+
+/** リフレクションの例外だけを順に展開し、ログと診断情報に同じ原因を使う。 */
+internal inline fun describeHookError(error: Throwable, log: (Throwable) -> Unit): String {
+    val cause =
+        generateSequence(error) { (it as? InvocationTargetException)?.targetException }.last()
+    log(cause)
+    val detail = cause.message?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
+    return "${cause.javaClass.simpleName}$detail".take(200)
+}
 
 /** 対象アプリの初期化とホットリロードを管理し、許可されたフックを登録する。 */
 class HookEntry : XposedModule() {
@@ -624,7 +634,17 @@ class HookEntry : XposedModule() {
                 context.packageName,
                 Bundle().apply {
                     putString("state", state)
-                    if (error != null) putString("error", error.javaClass.simpleName)
+                    if (error != null) {
+                        val description =
+                            describeHookError(error) { cause ->
+                                Log.w(
+                                    "AppBatteryTools",
+                                    "Hook error in ${context.packageName}",
+                                    cause,
+                                )
+                            }
+                        putString("error", description)
+                    }
                     released?.let { putInt("released", it) }
                 },
             )

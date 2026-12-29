@@ -15,7 +15,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import android.os.UserHandle
 import android.util.Log
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
@@ -229,6 +228,26 @@ internal class SecureFolderMicrogHooks(
     }
 }
 
+/** 未作成のユーザーや MicroG を確認できないユーザーだけを監視対象から外す。 */
+internal inline fun resolveMicrogUid(user: Int, lookup: () -> Int): Int? {
+    if (!Policy.isSecureFolderUser(user)) return null
+    return try {
+        lookup().takeIf { Policy.userId(it) == user }
+    } catch (_: PackageManager.NameNotFoundException) {
+        null
+    } catch (_: SecurityException) {
+        null
+    } catch (error: InvocationTargetException) {
+        when (error.targetException) {
+            is PackageManager.NameNotFoundException,
+            is SecurityException,
+            is IllegalArgumentException,
+            is IllegalStateException -> null
+            else -> throw error
+        }
+    }
+}
+
 /** 特権 API の差異をここで吸収し、ユーザーや可視性が不明なら強制停止しない。 */
 @SuppressLint("PrivateApi", "BlockedPrivateApi", "SoonBlockedPrivateApi", "DiscouragedPrivateApi")
 private class SecureFolderPlatform(private val app: Application) {
@@ -239,34 +258,29 @@ private class SecureFolderPlatform(private val app: Application) {
         Class.forName("android.app.ActivityManager\$OnUidImportanceListener")
     }
     private val getImportance by lazy { type.getMethod("getUidImportance", Integer.TYPE) }
-    private val createContext by lazy {
-        Context::class.java.getMethod("createContextAsUser", UserHandle::class.java, Integer.TYPE)
+    private val getPackageUidAsUser by lazy {
+        PackageManager::class
+            .java
+            .getMethod(
+                "getPackageUidAsUser",
+                String::class.java,
+                PackageManager.PackageInfoFlags::class.java,
+                Integer.TYPE,
+            )
     }
 
     fun interactive() = power.isInteractive
 
-    fun microgUid(user: Int): Int? {
-        if (!Policy.isSecureFolderUser(user)) return null
-        val handle = UserHandle.getUserHandleForUid(user * Policy.UID_RANGE)
-        return try {
-            // 公開 SDK のスタブには含まれないため、ホストの Context で呼ぶ。
-            val context = createContext.invoke(app, handle, 0) as Context
-            context.packageManager.getPackageUid(Targets.MICROG, 0).takeIf {
-                Policy.userId(it) == user
-            }
-        } catch (_: PackageManager.NameNotFoundException) {
-            null
-        } catch (_: SecurityException) {
-            null
-        } catch (error: InvocationTargetException) {
-            when (error.cause) {
-                is SecurityException,
-                is IllegalArgumentException,
-                is PackageManager.NameNotFoundException -> null
-                else -> throw error
-            }
+    fun microgUid(user: Int): Int? =
+        resolveMicrogUid(user) {
+            // 未作成のユーザーに対する Context の生成を避け、ユーザー ID を直接指定する。
+            getPackageUidAsUser.invoke(
+                app.packageManager,
+                Targets.MICROG,
+                PackageManager.PackageInfoFlags.of(0L),
+                user,
+            ) as Int
         }
-    }
 
     fun importance(uid: Int) = getImportance.invoke(manager, uid) as Int
 

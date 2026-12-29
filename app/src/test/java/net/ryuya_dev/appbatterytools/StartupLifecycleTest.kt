@@ -1,11 +1,33 @@
 package net.ryuya_dev.appbatterytools
 
+import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.atomic.AtomicInteger
 import net.ryuya_dev.appbatterytools.startup.guardStartup
 import org.junit.Assert.*
 import org.junit.Test
 
 class StartupLifecycleTest {
+    @Test
+    fun hookErrorLogsAndDescribesTheSameCauseThroughNestedInvocations() {
+        val cause = IllegalStateException("初期化失敗", IllegalArgumentException())
+        val error = InvocationTargetException(InvocationTargetException(cause))
+        val logged = mutableListOf<Throwable>()
+        assertEquals("IllegalStateException: 初期化失敗", describeHookError(error) { logged.add(it) })
+        assertEquals(listOf(cause), logged)
+    }
+
+    @Test
+    fun hookErrorOmitsBlankMessagesAndLimitsOnlyTheStoredText() {
+        for (message in listOf(null, "", "  \n")) {
+            val error = SecurityException(message)
+            assertEquals("SecurityException", describeHookError(error) { assertSame(error, it) })
+        }
+        val message = "あ".repeat(250)
+        val error = IllegalArgumentException(message)
+        val description = describeHookError(error) { assertEquals(message, it.message) }
+        assertEquals("IllegalArgumentException: $message".take(200), description)
+    }
+
     @Test
     fun attachUsesReceiverBeforeApplicationContextExists() {
         val attached = Any()
