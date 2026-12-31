@@ -136,3 +136,9 @@ Kaynak kodu [OneUI-Mods/app-battery-tools](https://github.com/OneUI-Mods/app-bat
 Geliştirici bilgileri: [Geliştirme (Japonca)](development.md), [Sürüm dağıtımı (Japonca)](releasing.md) ve [inceleme dizini](investigation/README.en.md).
 
 [Build environment / Derleme ortamı](build-environment.md)
+
+## Geliştirmeye destek olun
+
+Bu projeyi yararlı bulduysanız çalışmalarıma [GitHub Sponsors](https://github.com/sponsors/ryuya0124) üzerinden destek olabilirsiniz.
+
+[![Geliştirmeye destek olun](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

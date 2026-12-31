@@ -136,3 +136,9 @@ Digi Police 的 Hook 路径基于 3.7.0 版本验证。Java 服务与位置注�
 开发者文档：[开发说明（日语）](development.md)、[发布流程（日语）](releasing.md)、[调研索引](investigation/README.en.md)。
 
 [Build environment / 构建环境](build-environment.md)
+
+## 支持开发
+
+如果这个项目对你有帮助，欢迎通过 [GitHub Sponsors](https://github.com/sponsors/ryuya0124) 支持我的开发工作。
+
+[![支持开发](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

@@ -136,3 +136,9 @@ LANDrop освобождает ресурсы только после подтв
 Информация для разработчиков: [Разработка (на японском)](development.md), [Релизы (на японском)](releasing.md) и [индекс исследований](investigation/README.en.md).
 
 [Build environment / Среда сборки](build-environment.md)
+
+## Поддержать разработку
+
+Если этот проект вам полезен, вы можете поддержать мою работу через [GitHub Sponsors](https://github.com/sponsors/ryuya0124).
+
+[![Поддержать разработку](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

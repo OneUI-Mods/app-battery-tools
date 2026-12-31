@@ -136,3 +136,9 @@ Kode sumber tersedia di [OneUI-Mods/app-battery-tools](https://github.com/OneUI-
 Informasi pengembang: [Pengembangan (Bahasa Jepang)](development.md), [Rilis (Bahasa Jepang)](releasing.md), dan [indeks investigasi](investigation/README.en.md).
 
 [Build environment / Lingkungan build](build-environment.md)
+
+## Dukung pengembangan
+
+Jika proyek ini bermanfaat bagi Anda, Anda bisa mendukung pengembangannya melalui [GitHub Sponsors](https://github.com/sponsors/ryuya0124).
+
+[![Dukung pengembangan](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

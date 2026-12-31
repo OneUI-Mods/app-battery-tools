@@ -136,3 +136,9 @@ O código-fonte está disponível em [OneUI-Mods/app-battery-tools](https://gith
 Informações para desenvolvedores: [Desenvolvimento (japonês)](development.md), [Lançamento (japonês)](releasing.md) e o [índice de investigações](investigation/README.en.md).
 
 [Build environment / Ambiente de compilação](build-environment.md)
+
+## Apoie o desenvolvimento
+
+Se este projeto é útil para você, considere apoiar meu trabalho pelo [GitHub Sponsors](https://github.com/sponsors/ryuya0124).
+
+[![Apoie o desenvolvimento](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

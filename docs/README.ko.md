@@ -136,3 +136,9 @@ Digi Police 경로는 버전 3.7.0을 기준으로 검증했습니다. Java 서�
 개발자 정보: [개발(일본어)](development.md) · [배포(일본어)](releasing.md) · [조사 목록](investigation/README.en.md).
 
 [Build environment / 빌드 환경](build-environment.md)
+
+## 개발 후원하기
+
+이 프로젝트가 도움이 되었다면 [GitHub Sponsors](https://github.com/sponsors/ryuya0124)를 통해 개발을 후원해 주세요.
+
+[![개발 후원하기](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

@@ -136,3 +136,9 @@ Digi Police 的路徑已於 3.7.0 版本完成驗證。Java 服務與位置註�
 開發者資訊：[開發說明（日文）](development.md)、[發佈流程（日文）](releasing.md)、[調查總覽](investigation/README.en.md)。
 
 [Build environment / 建置環境](build-environment.md)
+
+## 支持開發
+
+如果這個專案對你有幫助，歡迎透過 [GitHub Sponsors](https://github.com/sponsors/ryuya0124) 支持我的開發工作。
+
+[![支持開發](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)
