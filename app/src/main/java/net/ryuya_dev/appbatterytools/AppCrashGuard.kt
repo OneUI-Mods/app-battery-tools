@@ -36,6 +36,7 @@ internal class AppCrashGuard(
         val reason: Int,
         val importance: Int,
         val timestampMs: Long,
+        val status: Int = 0,
     )
 
     data class Decision(
@@ -352,6 +353,10 @@ internal class AppCrashGuard(
         const val CRASH_WINDOW_MS = CrashGuardPolicy.DEFAULT_STRIKE_WINDOW_MS
         const val MAX_CRASHES = CrashGuardPolicy.DEFAULT_MAX_STRIKES
 
+        // JVM 単体テストでも Android の OsConstants に依存せずシグナル番号を判定する。
+        private const val SIGNAL_KILL = 9
+        private const val SIGNAL_TERM = 15
+
         private const val KEY_MODULE_VERSION = "moduleVersion"
         private const val KEY_HOST_VERSION = "hostVersion"
         private const val KEY_FINGERPRINT = "fingerprint"
@@ -378,6 +383,7 @@ internal class AppCrashGuard(
                     reason = info.reason,
                     importance = info.importance,
                     timestampMs = info.timestamp,
+                    status = info.status,
                 )
             }
         }
@@ -395,6 +401,9 @@ internal class AppCrashGuard(
 
         internal fun isBenignExit(record: ExitRecord): Boolean =
             when (record.reason) {
+                // 短命ワーカーの正常終了を除外し、異常シグナルや番号不明の場合は未完了判定に委ねる。
+                ApplicationExitInfo.REASON_SIGNALED ->
+                    record.status == SIGNAL_KILL || record.status == SIGNAL_TERM
                 ApplicationExitInfo.REASON_EXIT_SELF,
                 ApplicationExitInfo.REASON_LOW_MEMORY,
                 ApplicationExitInfo.REASON_USER_REQUESTED,

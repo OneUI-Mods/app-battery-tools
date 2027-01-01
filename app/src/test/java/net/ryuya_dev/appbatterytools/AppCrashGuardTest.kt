@@ -207,6 +207,62 @@ class AppCrashGuardTest {
     }
 
     @Test
+    fun repeatedSigkillAndSigtermBeforeHealthyNeverBlock() = withTempDir { dir ->
+        for (status in listOf(9, 15)) {
+            var now = 1_000_000L
+            val guard = AppCrashGuard(dir, "host:worker_$status") { now }
+            guard.arm(50, 100L, "fp", 0L, pid = 1001)
+            for (pid in 1001..1004) {
+                now += 5_000L
+                val exit =
+                    ExitRecord(
+                        pid,
+                        ApplicationExitInfo.REASON_SIGNALED,
+                        IMPORTANCE_CACHED,
+                        now - 100L,
+                        status,
+                    )
+                assertTrue(exit.toString(), AppCrashGuard.isBenignExit(exit))
+                val decision = guard.arm(50, 100L, "fp", 0L, pid + 1, listOf(exit))
+                assertEquals(exit.toString(), AppCrashGuard.Decision(true, 0, false), decision)
+            }
+        }
+    }
+
+    @Test
+    fun unknownOrFatalSignalsAndCrashesBeforeHealthyBlockOnThirdExit() = withTempDir { dir ->
+        val cases =
+            listOf(
+                ApplicationExitInfo.REASON_SIGNALED to 0,
+                ApplicationExitInfo.REASON_SIGNALED to 4,
+                ApplicationExitInfo.REASON_SIGNALED to 6,
+                ApplicationExitInfo.REASON_SIGNALED to 7,
+                ApplicationExitInfo.REASON_SIGNALED to 8,
+                ApplicationExitInfo.REASON_SIGNALED to 11,
+                // 終了理由がクラッシュなら、シグナル番号と同じ値でも除外しない。
+                ApplicationExitInfo.REASON_CRASH to 9,
+                ApplicationExitInfo.REASON_CRASH_NATIVE to 15,
+            )
+        for ((reason, status) in cases) {
+            var now = 1_000_000L
+            val guard = AppCrashGuard(dir, "host_${reason}_$status") { now }
+            guard.arm(50, 100L, "fp", 0L, pid = 1001)
+            for (count in 1..3) {
+                now += 5_000L
+                val pid = 1000 + count
+                val exit = ExitRecord(pid, reason, IMPORTANCE_CACHED, now - 100L, status)
+                assertFalse(exit.toString(), AppCrashGuard.isBenignExit(exit))
+                val decision = guard.arm(50, 100L, "fp", 0L, pid + 1, listOf(exit))
+                assertEquals(
+                    exit.toString(),
+                    AppCrashGuard.Decision(count < 3, count, count == 3),
+                    decision,
+                )
+            }
+        }
+    }
+
+    @Test
     fun runtimeCrashAfterHealthyStartsSequenceThatBlocksOnThirdCrash() = withTempDir { dir ->
         val cases =
             listOf(
@@ -244,17 +300,19 @@ class AppCrashGuardTest {
         val guard = AppCrashGuard(dir, "host") { now }
         guard.arm(50, 100L, "fp", 0L, pid)
 
-        fun restart(reason: Int): AppCrashGuard.Decision {
+        fun restart(reason: Int, status: Int = 0): AppCrashGuard.Decision {
             now += 5_000L
-            val exit = ExitRecord(pid, reason, IMPORTANCE_CACHED, now - 100L)
+            val exit = ExitRecord(pid, reason, IMPORTANCE_CACHED, now - 100L, status)
             pid++
             return guard.arm(50, 100L, "fp", 0L, pid, listOf(exit))
         }
 
         assertEquals(1, restart(ApplicationExitInfo.REASON_CRASH).crashes)
+        assertEquals(1, restart(ApplicationExitInfo.REASON_SIGNALED, 9).crashes)
         assertEquals(1, restart(ApplicationExitInfo.REASON_OTHER).crashes)
         assertEquals(1, restart(ApplicationExitInfo.REASON_USER_REQUESTED).crashes)
         assertEquals(2, restart(ApplicationExitInfo.REASON_CRASH_NATIVE).crashes)
+        assertEquals(2, restart(ApplicationExitInfo.REASON_SIGNALED, 15).crashes)
         assertEquals(
             AppCrashGuard.Decision(false, 3, true),
             restart(ApplicationExitInfo.REASON_CRASH),
