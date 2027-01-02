@@ -30,8 +30,35 @@ internal class SecureFolderMicrogHooks(
     private val worker = BackgroundExecutors.serial("BatterySecureFolder")
     private val platform = SecureFolderPlatform(app)
     @Volatile private var retired = false
+    private val settingsCache = SettingsCache(::settings)
     private var monitor: Monitor? = null
     private var stoppedCount = 0
+
+    /** 読み取りは直列ワーカーに限り、変更通知を受けるメインスレッドでは通信の完了を待たない。 */
+    internal class SettingsCache(private val read: () -> Policy.Settings) {
+        @Volatile private var currentSettings: Policy.Settings? = null
+        private var revision = 0L
+
+        @Synchronized
+        fun invalidate() {
+            revision++
+            currentSettings = null
+        }
+
+        fun current(): Policy.Settings? {
+            currentSettings?.let {
+                return it
+            }
+            val expected = synchronized(this) { revision }
+            val settings = read()
+            synchronized(this) {
+                // 通信中に届いた変更通知が、次の読み取りを既に予約している。
+                if (revision != expected) return null
+                currentSettings = settings
+                return settings
+            }
+        }
+    }
 
     private val observer =
         object : ContentObserver(main) {
@@ -42,8 +69,11 @@ internal class SecureFolderMicrogHooks(
                         uri.lastPathSegment == "enabled" ||
                         uri.lastPathSegment == Policy.OPTION ||
                         uri.lastPathSegment == Policy.DEVCHECK_OPTION
-                )
+                ) {
+                    // 更新処理より先にキューへ入った期限通知にも旧設定を使わせない。
+                    settingsCache.invalidate()
                     dispatch(::refreshSettings)
+                }
             }
         }
 
@@ -86,7 +116,7 @@ internal class SecureFolderMicrogHooks(
 
     private fun refreshSettings() {
         try {
-            val settings = settings()
+            val settings = settingsCache.current() ?: return
             if (!settings.active) {
                 disable()
                 report("disabled", null, null)
@@ -107,6 +137,7 @@ internal class SecureFolderMicrogHooks(
             } else disable()
             reportActive()
         } catch (failure: Throwable) {
+            settingsCache.invalidate()
             disable()
             throw failure
         }
@@ -267,8 +298,8 @@ internal class SecureFolderMicrogHooks(
 
         private fun expire(ticket: Policy.Ticket) {
             val user = ticket.userId
-            // 設定通知の配信遅延や、予約後のアンインストール・再導入にも備える。
-            val settings = settings()
+            // 設定は変更通知で同期し、再導入の可能性がある UID は停止直前に照合する。
+            val settings = settingsCache.current() ?: return
             if (!settings.active) {
                 disable()
                 report("disabled", null, null)
@@ -302,6 +333,11 @@ internal class SecureFolderMicrogHooks(
         }
 
         private fun stop(packageName: String, user: Int) {
+            if (retired) return
+            // 可視性の照会中にも設定が変わり得る。変更通知がなければ参照だけで済む。
+            val settings = settingsCache.current() ?: return
+            if (packageName == Targets.MICROG && !settings.microgEnabled) return
+            if (packageName == Policy.DEVCHECK_PACKAGE && !settings.devcheckEnabled) return
             if (retired || module.isRetired) return
             platform.forceStopPackage(packageName, user)
             stoppedCount++
@@ -338,6 +374,12 @@ private class SecureFolderPlatform(private val app: Application) {
     private val type = ActivityManager::class.java
     private val listenerType by lazy {
         Class.forName("android.app.ActivityManager\$OnUidImportanceListener")
+    }
+    private val addOnUidImportanceListener by lazy {
+        type.getMethod("addOnUidImportanceListener", listenerType, Integer.TYPE)
+    }
+    private val removeOnUidImportanceListener by lazy {
+        type.getMethod("removeOnUidImportanceListener", listenerType)
     }
     private val getImportance by lazy { type.getMethod("getUidImportance", Integer.TYPE) }
     private val getPackageUidAsUser by lazy {
@@ -383,13 +425,12 @@ private class SecureFolderPlatform(private val app: Application) {
                     else -> null
                 }
             }
-        val add = type.getMethod("addOnUidImportanceListener", listenerType, Integer.TYPE)
-        add.invoke(manager, listener, cutpoint)
+        addOnUidImportanceListener.invoke(manager, listener, cutpoint)
         return listener
     }
 
     fun remove(listener: Any) {
-        type.getMethod("removeOnUidImportanceListener", listenerType).invoke(manager, listener)
+        removeOnUidImportanceListener.invoke(manager, listener)
     }
 
     private val taskUser by lazy { TaskInfo::class.java.getField("userId") }
@@ -398,10 +439,11 @@ private class SecureFolderPlatform(private val app: Application) {
     }
     private val visibleField by lazy { TaskInfo::class.java.getField("isVisible") }
 
-    private fun tasks(): List<*> {
-        val service =
-            Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
-        return Class.forName("android.app.IActivityTaskManager")
+    private val activityTaskManagerService by lazy {
+        Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
+    }
+    private val getTasksMethod by lazy {
+        Class.forName("android.app.IActivityTaskManager")
             .getMethod(
                 "getTasks",
                 Integer.TYPE,
@@ -409,8 +451,10 @@ private class SecureFolderPlatform(private val app: Application) {
                 java.lang.Boolean.TYPE,
                 Integer.TYPE,
             )
-            .invoke(service, 32, false, false, -1) as List<*>
     }
+
+    private fun tasks(): List<*> =
+        getTasksMethod.invoke(activityTaskManagerService, 32, false, false, -1) as List<*>
 
     private fun isVisible(task: Any?) =
         visibleMethod?.invoke(task) as? Boolean ?: visibleField.getBoolean(task)
@@ -435,19 +479,23 @@ private class SecureFolderPlatform(private val app: Application) {
             }
         }
 
+    private val forceStopPackageAsUserMethod by lazy {
+        type.getMethod("forceStopPackageAsUser", String::class.java, Integer.TYPE)
+    }
+    private val activityManagerService by lazy { type.getMethod("getService").invoke(null) }
+    private val iActivityManagerForceStopMethod by lazy {
+        Class.forName("android.app.IActivityManager")
+            .getMethod("forceStopPackage", String::class.java, Integer.TYPE)
+    }
+
     fun forceStopPackage(packageName: String, user: Int) {
         require(Policy.canStop(packageName, user))
         try {
-            type
-                .getMethod("forceStopPackageAsUser", String::class.java, Integer.TYPE)
-                .invoke(manager, packageName, user)
+            forceStopPackageAsUserMethod.invoke(manager, packageName, user)
         } catch (error: ReflectiveOperationException) {
             // 呼び出し先が例外を返したときは、同じ停止要求を二重送信しない。
             if (error is InvocationTargetException) throw error
-            val service = type.getMethod("getService").invoke(null)
-            Class.forName("android.app.IActivityManager")
-                .getMethod("forceStopPackage", String::class.java, Integer.TYPE)
-                .invoke(service, packageName, user)
+            iActivityManagerForceStopMethod.invoke(activityManagerService, packageName, user)
         }
     }
 }

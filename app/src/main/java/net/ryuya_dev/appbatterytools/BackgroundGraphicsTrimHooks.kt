@@ -101,11 +101,19 @@ internal object PlatformGraphicsTrim {
     }
         .getOrNull()
 
+    private val wmgLockField: Field? = runCatching {
+        windowManagerGlobalClass?.getDeclaredField("mLock")?.apply { isAccessible = true }
+    }
+        .getOrNull()
+
     /** 取得不能は null とし、可視ウィンドウがないと確認できた場合だけ false を返す。 */
     fun hasVisibleWindow(): Boolean? = runCatching {
         val instance = wmgGetInstance?.invoke(null) ?: return null
-        val views = wmgViewsField?.get(instance) as? List<*> ?: return null
-        views.any { (it as View).windowVisibility == View.VISIBLE }
+        val lock = wmgLockField?.get(instance) ?: instance
+        synchronized(lock) {
+            val views = wmgViewsField?.get(instance) as? List<*> ?: return null
+            views.any { (it as? View ?: return null).windowVisibility == View.VISIBLE }
+        }
     }
         .getOrNull()
 
@@ -143,9 +151,15 @@ internal class BackgroundGraphicsTrimHooks(
     private val changed: () -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
-    private val started = Collections.newSetFromMap(WeakHashMap<Activity, Boolean>())
+    // ウィンドウの削除元がメインスレッド以外でも、表示中の判定を安全に行う。
+    private val started =
+        Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Activity, Boolean>()))
     private val handles = mutableListOf<HookHandle>()
     @Volatile private var retired = false
+
+    private val backgroundCheckTask = Runnable {
+        if (!retired) scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS)
+    }
 
     private val trimTask = Runnable {
         if (retired) return@Runnable
@@ -278,11 +292,9 @@ internal class BackgroundGraphicsTrimHooks(
     }
 
     private fun postBackgroundCheck() {
-        if (retired) return
-        main.post {
-            if (retired) return@post
-            scheduleIfBackground(BackgroundGraphicsTrimPolicy.IDLE_DELAY_MS)
-        }
+        if (retired || started.isNotEmpty()) return
+        main.removeCallbacks(backgroundCheckTask)
+        main.post(backgroundCheckTask)
     }
 
     private fun scheduleIfBackground(delayMs: Long) {

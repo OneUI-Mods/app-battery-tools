@@ -18,6 +18,7 @@ import android.os.Process
 import android.util.Log
 import dev.ryuya.xposedkit.PendingOldHooks
 import dev.ryuya.xposedkit.ProcessGuards
+import io.github.libxposed.api.XposedInterface.HookHandle
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface.HotReloadedParam
 import io.github.libxposed.api.XposedModuleInterface.HotReloadingParam
@@ -41,11 +42,42 @@ internal inline fun describeHookError(error: Throwable, log: (Throwable) -> Unit
     return "${cause.javaClass.simpleName}$detail".take(200)
 }
 
+/** 初期化の受理と登録完了の順序が逆でも、起動用フックを一度だけ解除する。 */
+internal class BootstrapHooks {
+    private val bootstrapHandles = ArrayList<HookHandle>(2)
+    @Volatile
+    var released = false
+        private set
+
+    fun track(handle: HookHandle) {
+        synchronized(this) {
+            if (!released) {
+                bootstrapHandles.add(handle)
+                return
+            }
+        }
+        guardStartup { handle.unhook() }
+    }
+
+    fun release(): Boolean {
+        val handles =
+            synchronized(this) {
+                if (released) return false
+                released = true
+                bootstrapHandles.toList().also { bootstrapHandles.clear() }
+            }
+        for (handle in handles) guardStartup { handle.unhook() }
+        return true
+    }
+}
+
 /** 対象アプリの初期化とホットリロードを管理し、許可されたフックを登録する。 */
 class HookEntry : XposedModule() {
     private var lifecyclePrepared = false
     private val reconnectScheduled = AtomicBoolean()
     private var initialized = false
+    private val bootstrap = BootstrapHooks()
+    private var startupApks: InstalledApks? = null
     private val firstUnlock = FirstUnlockGate()
     private val session = BatteryHookSession(this)
     private val pendingOldHooks = PendingOldHooks { error ->
@@ -56,6 +88,10 @@ class HookEntry : XposedModule() {
     private var onInstalled: (() -> Unit)? = null
     @Volatile private var reconnectHost: Context? = null
     @Volatile private var retired = false
+    private val reportWorkerDelegate = lazy {
+        BackgroundExecutors.serial("BatteryReport", daemon = true, idleMillis = 1_000)
+    }
+    private val reportWorker by reportWorkerDelegate
     private var accessRequested = false
     private var discoveryObserver: ContentObserver? = null
     private var storeHooks: GalaxyStoreHooks? = null
@@ -84,7 +120,9 @@ class HookEntry : XposedModule() {
                 )
         )
             return
-        val protection = ProtectedAppDetector.detect(param.applicationInfo)
+        val appInfo = param.applicationInfo
+        val apks = InstalledApks(appInfo)
+        val protection = ProtectedAppDetector.detect(appInfo, apks)
         if (protection != null) {
             Log.w(
                 "AppBatteryTools",
@@ -99,8 +137,17 @@ class HookEntry : XposedModule() {
             "PackageReady ${param.packageName}; build=${BuildConfig.VERSION_CODE}",
         )
         lifecyclePrepared = true
-        if (param.packageName == Targets.GOVEE || param.packageName == Targets.SYSTEMUI) {
-            // Govee の起動保護と SystemUI の初期化に干渉せず、アプリ生成後に一度だけ確認する。
+        startupApks = apks
+        val defer = param.packageName == Targets.GOVEE || param.packageName == Targets.SYSTEMUI
+        if (!defer) {
+            val application = currentApplication()
+            if (application?.baseContext != null && application.packageName == target.packageName) {
+                initialize(application)
+                if (bootstrap.released) return
+            }
+        }
+        // 未確認の世代には起動用フックも張らず、アプリ生成後に設定取得と併せて確認する。
+        if (defer || !approvedForBootstrap(apks)) {
             main.post {
                 guardStartup {
                     val ready = currentApplication()
@@ -110,11 +157,6 @@ class HookEntry : XposedModule() {
                 }
             }
             return
-        }
-        val application = currentApplication()
-        if (application?.baseContext != null && application.packageName == target.packageName) {
-            initialize(application)
-            if (initialized) return
         }
         session
             .hook(Application::class.java.getDeclaredMethod("attach", Context::class.java))
@@ -128,6 +170,8 @@ class HookEntry : XposedModule() {
                 }
                 result
             }
+            .also(bootstrap::track)
+        if (bootstrap.released) return
         // API 102 では Application.attach の後に PackageReady が届く場合がある。
         // onCreate を上書きしたアプリでも、その呼び出しは Instrumentation を通る。
         session
@@ -143,7 +187,13 @@ class HookEntry : XposedModule() {
                 }
                 chain.proceed()
             }
+            .also(bootstrap::track)
     }
+
+    private fun approvedForBootstrap(apks: InstalledApks): Boolean = runCatching {
+        getRemotePreferences(ProtectedAppDetector.CHECKED_APKS).getBoolean(apks.token, false)
+    }
+        .getOrDefault(false)
 
     override fun onHotReloading(param: HotReloadingParam): Boolean =
         MainThreadReload.retire(main) handOff@{
@@ -159,6 +209,10 @@ class HookEntry : XposedModule() {
             )
                 return@handOff false
             retired = true
+            bootstrap.release()
+            synchronized(reportWorkerDelegate) {
+                if (reportWorkerDelegate.isInitialized()) reportWorker.shutdown()
+            }
             firstUnlock.cancel()
             pendingOldHooks.unhookAll()
             disarmActiveGuard()
@@ -178,7 +232,9 @@ class HookEntry : XposedModule() {
             val context = requireNotNull((handoff?.getOrNull(0) ?: saved) as? Context)
             // 更新で対象から外れたホストでは finally で旧フックだけを解除する。
             if (Targets.find(context.packageName) == null) return
-            val protection = ProtectedAppDetector.detect(context.applicationInfo)
+            val appInfo = context.applicationInfo
+            val apks = InstalledApks(appInfo)
+            val protection = ProtectedAppDetector.detect(appInfo, apks)
             if (protection != null) {
                 Log.w(
                     "AppBatteryTools",
@@ -187,6 +243,7 @@ class HookEntry : XposedModule() {
                 return
             }
             NativeHeapPurge.configure(moduleApplicationInfo)
+            startupApks = apks
             storeState = handoff?.getOrNull(1) as? Array<*>
             reconnectHost = context
             accepted =
@@ -231,6 +288,7 @@ class HookEntry : XposedModule() {
                 context as? Application ?: context.applicationContext as? Application
             } ?: return
         if (app.packageName != context.packageName) return
+        if (!bootstrap.release()) return
         firstUnlock.run(app) { initializeUnlocked(app) }
     }
 
@@ -397,6 +455,13 @@ class HookEntry : XposedModule() {
     }
 
     private fun install(context: Application, config: Bundle) {
+        // 起動中の更新を検出し、分割 APK も含めて確認済みの世代だけを登録する。
+        val apks = checkNotNull(startupApks)
+        val appInfo = context.applicationInfo
+        check(config.getString("apk") == appInfo.sourceDir)
+        check(apks.splitSourceDirs.contentEquals(appInfo.splitSourceDirs.orEmpty()))
+        check(config.getString(ProtectedAppDetector.CHECKED_APKS) == apks.token)
+        startupApks = null
         val target = checkNotNull(Targets.find(context.packageName))
         val enabled =
             config.getBoolean("enabled") &&
@@ -422,8 +487,6 @@ class HookEntry : XposedModule() {
                     BuildConfig.VERSION_CODE,
                 )
             }
-            // 解析結果が現在インストールされている APK のものか確認する。
-            check(config.getString("apk") == context.applicationInfo.sourceDir)
             fun reportHook(state: String, error: Throwable?, count: Int?) =
                 report(context, state, error, count)
 
@@ -623,32 +686,36 @@ class HookEntry : XposedModule() {
         error: Throwable? = null,
         released: Int? = null,
     ) {
-        guardStartup(
-            { error ->
-                Log.w("AppBatteryTools", "診断情報を送信できませんでした", error)
-            },
-        ) {
-            callModuleProvider(
-                context,
-                "report",
-                context.packageName,
+        if (retired) return
+        guardStartup(::logReportFailure) {
+            val appContext = context.applicationContext ?: context
+            val packageName = context.packageName
+            val payload =
                 Bundle().apply {
                     putString("state", state)
                     if (error != null) {
                         val description =
                             describeHookError(error) { cause ->
-                                Log.w(
-                                    "AppBatteryTools",
-                                    "Hook error in ${context.packageName}",
-                                    cause,
-                                )
+                                Log.w("AppBatteryTools", "Hook error in $packageName", cause)
                             }
                         putString("error", description)
                     }
                     released?.let { putInt("released", it) }
-                },
-            )
+                }
+            // 退役後の初回生成を防ぎ、送信自体はロックの外で直列に実行する。
+            val worker =
+                synchronized(reportWorkerDelegate) {
+                    if (retired) return
+                    reportWorker
+                }
+            BackgroundExecutors.execute(worker, ::logReportFailure) {
+                if (!retired) callModuleProvider(appContext, "report", packageName, payload)
+            }
         }
+    }
+
+    private fun logReportFailure(error: Throwable) {
+        Log.w("AppBatteryTools", "診断情報を送信できませんでした", error)
     }
 }
 

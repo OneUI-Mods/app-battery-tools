@@ -62,6 +62,22 @@ class BatteryHookSessionTest {
     }
 
     @Test
+    fun bootstrapReleasesBothHandlesOnceAndImmediatelyUnhooksLateRegistrations() {
+        val bootstrap = BootstrapHooks()
+        bootstrap.track(session.hook(target).intercept { "attach" })
+        bootstrap.track(session.hook(target).intercept { "onCreate" })
+        assertEquals(2, active.size)
+        assertFalse(bootstrap.released)
+        assertTrue(bootstrap.release())
+        assertTrue(bootstrap.released)
+        assertTrue(active.isEmpty())
+        bootstrap.track(session.hook(target).intercept { "late" })
+        assertTrue(active.isEmpty())
+        assertFalse(bootstrap.release())
+        assertEquals(listOf("unhook-1", "unhook-2", "unhook-3"), events)
+    }
+
+    @Test
     fun hooksRegisteredUntilRetirementAreRemovedOnceOnRollbackOrReload() {
         assertThrows(IllegalStateException::class.java) {
             session.transaction {

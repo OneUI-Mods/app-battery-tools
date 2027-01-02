@@ -2,6 +2,7 @@ package net.ryuya_dev.appbatterytools
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
@@ -9,25 +10,52 @@ import android.os.Binder
 import android.os.Bundle
 import android.os.Process
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+
+/** 証明書や APK 本体に触れずに比較できるインストール情報。 */
+internal data class InspectionKey(
+    val hostVersionCode: Long,
+    val lastUpdateTime: Long,
+    val apk: String,
+    val nativeLibraryDir: String?,
+    val files: List<String>,
+    val frameworkSignature: String? = null,
+)
 
 /** モジュールの内部領域で、対象別に解析世代と診断情報を管理する。 */
 class ModuleProvider : ContentProvider() {
     private sealed interface Host
 
-    private data class Identity(val generation: String, val apk: String, val files: List<String>) :
-        Host
+    private data class Identity(
+        val generation: String,
+        val apk: String,
+        val files: List<String>,
+        val token: String,
+    ) : Host
 
     private data class Protected(val mechanism: Protection) : Host
 
     private data class Inspection(
+        val key: InspectionKey,
         val generation: String,
-        val nativeLibraryDir: String?,
         val protection: Protection?,
-    )
+        val verified: Boolean,
+        val token: String,
+    ) {
+        val host: Host? =
+            when {
+                protection != null -> Protected(protection)
+                verified -> Identity(generation, key.apk, key.files, token)
+                else -> null
+            }
+    }
 
     // 頻繁な診断報告のたびに APK を開かないよう、対象ごとに最新の世代だけを保持する。
     private val inspections = ConcurrentHashMap<String, Inspection>()
+    private val checkedApks by lazy {
+        appContext().getSharedPreferences(ProtectedAppDetector.CHECKED_APKS, 0)
+    }
 
     private val slots by lazy {
         val worker = BackgroundExecutors.serial("BatteryDiscovery", idleMillis = 1_000)
@@ -49,77 +77,102 @@ class ModuleProvider : ContentProvider() {
     // 起動理由が判明する前に全対象を探索しない。
     override fun onCreate() = true
 
+    private fun inspectionKey(info: PackageInfo): InspectionKey {
+        val app = checkNotNull(info.applicationInfo)
+        val framework =
+            if (info.packageName == Targets.SEAD) CameraWorkerDiscovery.FRAMEWORK else null
+        val files = buildList {
+            add(app.sourceDir)
+            app.splitSourceDirs?.let(::addAll)
+            framework?.let(::add)
+        }
+        return InspectionKey(
+            info.longVersionCode,
+            info.lastUpdateTime,
+            app.sourceDir,
+            app.nativeLibraryDir,
+            files,
+            framework?.let(ProtectedAppDetector::fileSignature),
+        )
+    }
+
     @Suppress("DEPRECATION")
     private fun identity(target: Targets.Target): Host? {
+        val name = target.packageName
         return try {
-            val info =
-                appContext()
-                    .packageManager
-                    .getPackageInfo(
-                        target.packageName,
-                        PackageManager.GET_SIGNING_CERTIFICATES,
-                    )
-            val app = checkNotNull(info.applicationInfo)
-            val platform =
-                if (target.packageName == Targets.SEAD) listOf(CameraWorkerDiscovery.FRAMEWORK)
-                else emptyList()
-            val files = listOf(app.sourceDir) + app.splitSourceDirs.orEmpty() + platform
-            val fileSignatures = files.map { path ->
-                val file = File(path)
-                "$path:${file.length()}:${file.lastModified()}"
-            }
-            val generation =
-                GenerationStore.buildGenerationKey(
-                    rule = target.rule,
-                    moduleVersionCode = BuildConfig.VERSION_CODE,
-                    fingerprint = android.os.Build.FINGERPRINT.orEmpty(),
-                    hostVersionCode = info.longVersionCode,
-                    lastUpdateTime = info.lastUpdateTime,
-                    certificate = target.certificate,
-                    fileSignatures = fileSignatures,
-                )
-            // 再署名で証明書が変わった場合にも、停止理由だけは画面に伝える。
-            val inspection =
-                inspections.compute(target.packageName) { _, previous ->
-                    if (
-                        previous?.generation == generation &&
-                            previous.nativeLibraryDir == app.nativeLibraryDir
-                    )
-                        previous
-                    else
-                        Inspection(
-                            generation,
-                            app.nativeLibraryDir,
-                            ProtectedAppDetector.detect(app),
-                        )
-                }
-            inspection?.protection?.let {
-                return Protected(it)
-            }
-            val signers =
-                info.signingInfo
-                    ?.let {
-                        if (it.hasMultipleSigners()) it.apkContentsSigners
-                        else it.signingCertificateHistory
+            val manager = appContext().packageManager
+            val key = inspectionKey(manager.getPackageInfo(name, 0))
+            val cached = inspections[name]
+            if (cached != null && cached.key == key) return cached.host
+            inspections
+                .compute(name) { _, previous ->
+                    if (previous != null && previous.key == key) previous
+                    else {
+                        val signed =
+                            manager.getPackageInfo(name, PackageManager.GET_SIGNING_CERTIFICATES)
+                        // 署名取得までの間に入れ替わったパッケージへ旧世代の情報を流用しない。
+                        check(inspectionKey(signed) == key)
+                        inspect(target, signed, key)
                     }
-                    .orEmpty()
-            if (target.certificate.isNotEmpty()) {
-                check(
-                    signers.any {
-                        GenerationStore.digestBytes(it.toByteArray()) == target.certificate
-                    },
-                )
-            } else {
-                // フレームワークだけを使う対象でも、インストール済みの署名と呼び出し元の照合は維持する。
-                check(target.isFrameworkOnly && signers.isNotEmpty())
-            }
-            Identity(generation, app.sourceDir, files)
+                }
+                ?.host
         } catch (_: PackageManager.NameNotFoundException) {
-            inspections.remove(target.packageName)
+            invalidateInspection(name)
+            null
+        } catch (_: IOException) {
+            // 更新中などで目録を読めない場合は許可もキャッシュもせず、次回再検査する。
             null
         } catch (_: IllegalStateException) {
             null
         }
+    }
+
+    private fun inspect(target: Targets.Target, info: PackageInfo, key: InspectionKey): Inspection {
+        val app = checkNotNull(info.applicationInfo)
+        val apks = InstalledApks(app)
+        val generation =
+            GenerationStore.buildGenerationKey(
+                rule = target.rule,
+                moduleVersionCode = BuildConfig.VERSION_CODE,
+                fingerprint = android.os.Build.FINGERPRINT.orEmpty(),
+                hostVersionCode = key.hostVersionCode,
+                lastUpdateTime = key.lastUpdateTime,
+                certificate = target.certificate,
+                fileSignatures =
+                    key.frameworkSignature?.let { apks.signatures + it } ?: apks.signatures,
+            )
+        val signers =
+            info.signingInfo
+                ?.let {
+                    if (it.hasMultipleSigners()) it.apkContentsSigners
+                    else it.signingCertificateHistory
+                }
+                .orEmpty()
+        val verified =
+            if (target.certificate.isNotEmpty())
+                signers.any { GenerationStore.digestBytes(it.toByteArray()) == target.certificate }
+            else target.isFrameworkOnly && signers.isNotEmpty()
+
+        // 既知名の不一致だけでは許可しない。再署名されていても保護機構の表示を優先する。
+        val name = target.packageName
+        val previous = checkedApks.getString(name, null)
+        val protection =
+            ProtectedAppDetector.detect(app, apks)
+                ?: if (previous == apks.token) null
+                else ProtectedAppDetector.inspectForApproval(apks)
+        val approved = if (verified && protection == null) apks.token else null
+        if (previous != approved) {
+            checkedApks.edit().putString(name, approved).apply()
+            FrameworkServiceConnection.publishApproval(previous, approved)
+        }
+        return Inspection(key, generation, protection, verified, apks.token)
+    }
+
+    private fun invalidateInspection(name: String) {
+        inspections.remove(name)
+        val previous = checkedApks.getString(name, null) ?: return
+        checkedApks.edit().remove(name).apply()
+        FrameworkServiceConnection.publishApproval(previous, null)
     }
 
     private fun prepare(target: Targets.Target, host: Host?): GenerationStore.Result =
@@ -158,7 +211,7 @@ class ModuleProvider : ContentProvider() {
                     .apply()
             }
             slots.getValue(target.packageName).reset {
-                inspections.remove(target.packageName)
+                invalidateInspection(target.packageName)
                 prepare(target, identity(target))
             }
         }
@@ -279,8 +332,10 @@ class ModuleProvider : ContentProvider() {
             putString("discovery", data.discoveryState)
             putInt("searches", slots.getValue(target.packageName).searches.get())
             putBoolean("ready", data.state == "ready")
-            if (data.state == "ready")
+            if (data.state == "ready" && host is Identity) {
                 data.bindings.forEach { (key, value) -> putString(key, value) }
+                putString(ProtectedAppDetector.CHECKED_APKS, host.token)
+            }
             if (method == "status") addDiagnostics(target)
         }
     }

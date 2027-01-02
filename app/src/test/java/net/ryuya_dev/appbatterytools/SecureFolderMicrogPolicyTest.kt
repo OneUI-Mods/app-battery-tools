@@ -55,6 +55,36 @@ class SecureFolderMicrogPolicyTest {
     ) = state.expire(ticket, importance, interactive, visible) { stopped.add(it) }
 
     @Test
+    fun timerReusesSettingsUntilChangeNotification() {
+        var reads = 0
+        val cache = SecureFolderMicrogHooks.SettingsCache {
+            reads++
+            Policy.Settings(master = reads == 1, microg = true, devcheck = true)
+        }
+        val initial = checkNotNull(cache.current())
+        assertTrue(initial.active)
+        repeat(4) { assertSame(initial, cache.current()) }
+        assertEquals(1, reads)
+        cache.invalidate()
+        repeat(4) { assertFalse(checkNotNull(cache.current()).active) }
+        assertEquals(2, reads)
+    }
+
+    @Test
+    fun notificationDuringSettingsReadDiscardsStaleResult() {
+        var reads = 0
+        lateinit var cache: SecureFolderMicrogHooks.SettingsCache
+        cache = SecureFolderMicrogHooks.SettingsCache {
+            reads++
+            if (reads == 1) cache.invalidate()
+            Policy.Settings(master = reads == 1, microg = true, devcheck = true)
+        }
+        assertNull(cache.current())
+        assertFalse(checkNotNull(cache.current()).active)
+        assertEquals(2, reads)
+    }
+
+    @Test
     fun missingUsersDoNotDiscardTheInstalledMicrogUid() {
         for (failure in
             listOf(

@@ -1,11 +1,33 @@
 package net.ryuya_dev.appbatterytools
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** [GenerationStore.buildGenerationKey] がモジュール版と OS フィンガープリントを含むことを検証するテスト。 */
 class ModuleProviderKeyTest {
+    @Test
+    fun inspectionKeyInvalidatesOnUpdateOrFileSetChange() {
+        val key =
+            InspectionKey(
+                hostVersionCode = 10,
+                lastUpdateTime = 100,
+                apk = "base.apk",
+                nativeLibraryDir = "lib/arm64",
+                files = listOf("base.apk", "split.apk", "split_config.ja.apk"),
+            )
+        assertEquals(key, key.copy(files = key.files.toMutableList()))
+        assertNotEquals(key, key.copy(hostVersionCode = 11))
+        assertNotEquals(key, key.copy(lastUpdateTime = 101))
+        assertNotEquals(key, key.copy(apk = "other.apk"))
+        assertNotEquals(key, key.copy(nativeLibraryDir = null))
+        assertNotEquals(key, key.copy(files = key.files.dropLast(1)))
+        assertNotEquals(key, key.copy(files = key.files.reversed()))
+        val camera = key.copy(frameworkSignature = "framework.jar:20:1")
+        assertNotEquals(camera, camera.copy(frameworkSignature = "framework.jar:20:2"))
+    }
+
     @Test
     fun generationKeyChangesOnModuleVersionAndFingerprintUpdate() {
         val base =
